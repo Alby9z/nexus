@@ -39,7 +39,8 @@ export function attachSignalMatrix(host){
   const date=last?last.replace('T',' ').replace('+00:00','').replace('Z','')+' (heure MT5 brute)':'';
   const tick=m?.quote_state==='fresh'?'Tick récent au contrôle':m?.quote_state==='stale'?'Tick ancien':m?.quote_state==='clock_offset'?'Horloge décalée':'Tick non confirmé';
   const cached=!!m&&(!current?.ok||!online);
-  meta.textContent=symbol+' · M15 · '+(online===false?'Serveur indisponible · ':cached?'Dernière analyse disponible · ':'')+(m?tick+' · Bougie : '+date+' · Recherche uniquement':supported?'En attente des données du cycle':'Instrument hors cycle autonome') ;
+  const selectedFrame=window.quantumMarkets?.activeFrame||'M15';
+  meta.textContent=symbol+' · '+(selectedFrame==='M15'?'M15':'Graphique '+selectedFrame+' / cycle M15')+' · '+(online===false?'Serveur indisponible · ':cached?'Dernière analyse disponible · ':'')+(m?tick+' · Bougie : '+date+' · Recherche uniquement':supported?'En attente des données du cycle':'Instrument hors cycle autonome') ;
   body.replaceChildren(...matrixRows(m).map(r=>{
     const d=document.createElement('div');d.className='line qn-matrix-row';d.dataset.agent=r.name;d.dataset.state=r.state;
     const label=document.createElement('span');label.textContent=r.name;
@@ -69,7 +70,7 @@ let data=null,seen=null,agentSeen=null,busy=false,view=null,renderKey='',credent
 const matrix=attachSignalMatrix($('matrix'));
 const core=$('neural').closest('article');
 const panel=mk('section','qn-sync-panel');
-const title=mk('div','qn-sync-head');title.append(mk('strong','','CYCLE DES NOYAUX'),mk('span','state-badge','INITIALISATION'));panel.append(title);
+const title=mk('div','qn-sync-head');title.append(mk('strong','','CYCLE GLOBAL DES NOYAUX'),mk('span','state-badge','INITIALISATION'));panel.append(title);
 const statuses=mk('div','qn-sync-cores'),events=mk('div','qn-sync-events');
 const next=mk('p','muted','Attente du serveur...');
 const history=mk('details','qn-sync-details'),historyBody=mk('div','qn-sync-history');history.append(mk('summary','','Historique des transferts'),historyBody);
@@ -106,7 +107,9 @@ function renderCore(){
  if(recent.length)seen=Math.max(seen||0,...recent.map(x=>x.seq));else if(seen===null)seen=0;
  const collective=data.collective;
  if(collective?.status==='ready'){
-   if(agentSeen!==null)for(const route of collective.routes||[])if(route.seq>agentSeen&&Date.now()/1000-route.at<=45)window.dispatchEvent(new CustomEvent('nexus:agent-transfer',{detail:route}));
+   const selected=window.quantumMarkets?.active||'EURUSD';
+   const routes=(collective.recent_by_symbol?.[selected]||collective.recent||[]).filter(e=>e.symbol===selected).sort((a,b)=>a.seq-b.seq);
+   if(agentSeen!==null)for(const route of routes)if(route.seq>agentSeen&&Date.now()/1000-route.at>=-5&&Date.now()/1000-route.at<=45)window.dispatchEvent(new CustomEvent('nexus:agent-transfer',{detail:route}));
    agentSeen=collective.last_seq;
  }
 }
@@ -201,21 +204,22 @@ function connection(){
  }
 }
 window.nexusAgentDetail=(name)=>{
- const m=data?.markets?.[window.quantumMarkets?.active]||data?.markets?.EURUSD;
+ const selected=window.quantumMarkets?.active||'EURUSD',m=data?.markets?.[selected];
  if(!data)return 'Cycle Nexus en cours de chargement.';
- const peer=(data.collective?.recent||[]).find(e=>e.source===name||e.destination===name);
+ const peer=(data.collective?.recent_by_symbol?.[selected]||data.collective?.recent||[]).find(e=>e.symbol===selected&&(e.source===name||e.destination===name));
  if(peer)return name+' · '+fmt(peer.symbol||'')+' · '+peer.source+' → '+peer.destination+' · '+peer.summary+' · '+when(peer.at);
  if(name==='OLLAMA')return 'Qwen3 : '+pretty(data.ai?.status)+' · '+(Object.keys(data.ai?.results||{}).length)+' synthèse(s)';
  if(['OPENAI','CLAUDE','GROK'].includes(name))return name+' : non utilisé dans le cycle local.';
  if(['RISQUE','GUARDIAN','EXECUTION','AUDIT','CORE'].includes(name))return name+' · '+pretty(data.risk?.status)+' · ordres verrouillés · cycle '+(data.cycle_id||'').slice(0,8);
+ if(!m?.ok)return name+' · '+fmt(selected)+' · analyse M15 indisponible ou hors cycle';
  if(name==='MACRO'||name==='SENTIMENT')return name+' · '+fmt(m?.symbol)+' · '+(m?.macro?.events?.length||0)+' annonce(s) · FinBERT '+pretty(m?.macro?.finbert_status);
  if(name==='STRATEGIE')return 'Stratégies · '+fmt(m?.symbol)+' · '+(m?.strategies?.length||0)+' règles évaluées';
  return name+' · '+fmt(m?.symbol)+' · '+(m?.features?.count||0)+' bougies · '+pretty(m?.quote_state);
 };
 async function refresh(){
  if(busy)return;busy=true;
- try{const r=await fetch('/api/nexus',{cache:'no-store',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API indisponible');data=await r.json();window.nexusState=data;matrix.update(data);renderCore();renderRisk();renderView();connection()}
- catch(e){matrix.update(data,false);title.lastChild.textContent='SERVEUR INDISPONIBLE';next.textContent='Impossible de vérifier le cycle. Les derniers résultats ne sont pas actualisés.';statuses.replaceChildren();if(view?.isConnected&&!view.querySelector('.qn-offline'))view.prepend(mk('p','off qn-offline','Connexion au cycle indisponible.'))}
+ try{const r=await fetch('/api/nexus',{cache:'no-store',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API indisponible');data=await r.json();window.nexusState=data;window.nexusOnline=true;matrix.update(data);renderCore();renderRisk();renderView();connection();document.dispatchEvent(new CustomEvent('qn-nexus'))}
+ catch(e){window.nexusOnline=false;document.dispatchEvent(new CustomEvent('qn-nexus'));matrix.update(data,false);title.lastChild.textContent='SERVEUR INDISPONIBLE';next.textContent='Impossible de vérifier le cycle. Les derniers résultats ne sont pas actualisés.';statuses.replaceChildren();if(view?.isConnected&&!view.querySelector('.qn-offline'))view.prepend(mk('p','off qn-offline','Connexion au cycle indisponible.'))}
  finally{busy=false}
 }
 refresh();setInterval(refresh,3000);

@@ -36,9 +36,11 @@ window.addEventListener('nexus:agent-transfer',e=>{
  const r=e.detail,a=names.indexOf(r?.source),b=names.indexOf(r?.destination);
  if(a<0||b<0||a===b||!Number.isFinite(r.seq)||routeSeen.has(r.seq))return;
  routeSeen.add(r.seq);if(routeSeen.size>1000)routeSeen.delete(routeSeen.values().next().value);
- routeQueue.push({a,b,seq:r.seq,count:r.count,source:r.source,destination:r.destination});
+ if(r.symbol!==window.quantumMarkets?.active)return;
+ routeQueue.push({a,b,seq:r.seq,count:r.count,source:r.source,destination:r.destination,symbol:r.symbol});
  if(routeQueue.length>28)routeQueue.shift();
 });
+document.addEventListener('qn-pair',()=>{routeQueue.length=0;for(const slot of routeSlots){slot.route=null;slot.line.visible=slot.pulse.visible=false}delete stage.dataset.lastAgentSymbol;delete stage.dataset.lastAgentSeq;delete stage.dataset.lastAgentTransfer;});
 function renderPeerTransfers(now){
  scene.updateMatrixWorld(true);
  for(const slot of routeSlots){
@@ -47,7 +49,7 @@ function renderPeerTransfers(now){
      slot.route=routeQueue.shift();slot.started=now;
      slot.line.material.color.setHex(colors[slot.route.a]);slot.pulse.material.color.setHex(colors[slot.route.a]);
      slot.line.visible=slot.pulse.visible=true;stage.dataset.lastAgentTransfer=slot.route.source+'>'+slot.route.destination;
-     stage.dataset.lastAgentSeq=String(slot.route.seq);
+     stage.dataset.lastAgentSeq=String(slot.route.seq);stage.dataset.lastAgentSymbol=slot.route.symbol;
    }
    if(!slot.route)continue;
    const a=nodes[slot.route.a].getWorldPosition(new T.Vector3()),b=nodes[slot.route.b].getWorldPosition(new T.Vector3());

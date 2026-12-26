@@ -65,12 +65,13 @@ const quoteBox=make('div','core-quote-strip');
 quoteBox.innerHTML='<button type="button" id="calc-sell">SELL / BID <strong id="calc-bid">--</strong></button><small id="calc-quote-status">MT5</small><button type="button" id="calc-buy">BUY / ASK <strong id="calc-ask">--</strong></button>';
 core.querySelector('h3').after(quoteBox);
 let quoteRevision=0,quoteBusy=false,quoteSide='buy',currentQuote=null;
-const entryField=$('calc-entry');
+const entryField=$('calc-entry');const prep=make('p','calc-preparation','');prep.hidden=true;calc.querySelector('.eur-currency').after(prep);
+let explicitSide=false;
 entryField.readOnly=true;
-function useQuote(){if(!currentQuote||currentQuote.symbol!==calcSelect.value)return;const q=currentQuote.data;const stop=Number($('calc-sl').value.replace(',','.'));const bid=stop>q.ask||(stop>q.bid&&quoteSide==='sell');const next=(stop>0?bid? q.bid:q.ask:quoteSide==='sell'?q.bid:q.ask).toFixed(q.digits);if(entryField.value!==next){entryField.value=next;resetCalc()}entryField.title=(Date.now()/1000-q.time>120||Date.now()/1000-q.time< -5?'Dernier tick MT5, non temps reel':'Dernier tick MT5');}
+function useQuote(){if(!currentQuote||currentQuote.symbol!==calcSelect.value)return;const q=currentQuote.data;const stop=Number($('calc-sl').value.replace(',','.'));const bid=stop>q.ask||(stop>q.bid&&quoteSide==='sell');const next=(explicitSide?(quoteSide==='sell'?q.bid:q.ask):stop>0?bid?q.bid:q.ask:quoteSide==='sell'?q.bid:q.ask).toFixed(q.digits);if(entryField.value!==next){entryField.value=next;resetCalc()}entryField.title=(Date.now()/1000-q.time>120||Date.now()/1000-q.time< -5?'Dernier tick MT5, non temps reel':'Dernier tick MT5');}
 $('calc-sl').addEventListener('input',useQuote);
-$('calc-buy').onclick=()=>{quoteSide='buy';useQuote()};
-$('calc-sell').onclick=()=>{quoteSide='sell';useQuote()};
+$('calc-buy').onclick=()=>desk.prepare('BUY');
+$('calc-sell').onclick=()=>desk.prepare('SELL');
 async function refreshCalcQuote(force=false){
  if(quoteBusy&&!force)return;
  const rev=++quoteRevision,symbol=calcSelect.value;quoteBusy=true;
@@ -85,7 +86,18 @@ async function refreshCalcQuote(force=false){
  }catch(e){if(rev===quoteRevision){currentQuote=null;entryField.value='';resetCalc();$('calc-bid').textContent='--';$('calc-ask').textContent='--';$('calc-quote-status').textContent='MT5 indisponible';$('calc-buy').disabled=$('calc-sell').disabled=true}}
  finally{if(rev===quoteRevision)quoteBusy=false}
 }
-calcSelect.addEventListener('change',()=>{currentQuote=null;entryField.value='';$('calc-bid').textContent='--';$('calc-ask').textContent='--';refreshCalcQuote(true)});
+function syncCalc(){
+ const symbol=desk.active,changed=calcSelect.value!==symbol;
+ if(![...calcSelect.options].some(o=>o.value===symbol))calcSelect.add(new Option(pair(symbol),symbol));
+ calcSelect.value=symbol;explicitSide=!!desk.intent;quoteSide=desk.intent?.side==='SELL'?'sell':'buy';
+ prep.hidden=!desk.intent;prep.textContent=desk.intent?desk.intent.side+' · '+pair(symbol)+' · '+desk.activeFrame+' · préparation uniquement':'';
+ if(changed){$('calc-sl').value='';currentQuote=null;entryField.value='';$('calc-bid').textContent='--';$('calc-ask').textContent='--';}
+ resetCalc();
+ if(!currentQuote||currentQuote.symbol!==symbol)refreshCalcQuote(true);else useQuote();
+}
+calcSelect.addEventListener('change',()=>{const symbol=calcSelect.value;currentQuote=null;entryField.value='';$('calc-sl').value='';$('calc-bid').textContent='--';$('calc-ask').textContent='--';desk.select(symbol);syncCalc()});
+document.addEventListener('qn-pair',syncCalc);
+document.addEventListener('qn-intent',syncCalc);
 setInterval(refreshCalcQuote,5000);
 refreshCalcQuote();
 async function loadCalcSymbols(){
@@ -112,6 +124,7 @@ $('calc-form').onsubmit=async e=>{
  try{
   const entry=decimal('calc-entry'),stop=decimal('calc-sl'),budget=decimal('calc-budget');
   if(Number(entry)===Number(stop))throw Error('Le stop loss doit être différent du prix d’entrée.');
+  if(explicitSide&&(quoteSide==='buy'?Number(stop)>=Number(entry):Number(stop)<=Number(entry)))throw Error('Le stop loss doit être '+(quoteSide==='buy'?'sous':'au-dessus de')+' l’entrée pour '+quoteSide.toUpperCase()+'.');
   const result=await get('/api/desk/calculate-eur',{symbol:calcSelect.value,entry,stop,budget});
   if(rev!==calcRevision)return;
   box.replaceChildren();

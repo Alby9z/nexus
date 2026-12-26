@@ -17,6 +17,18 @@ def _summary(c,cid=None):
     last=c.execute("SELECT MAX(bar) FROM experiences WHERE outcome IS NOT NULL").fetchone()[0]
     rows=c.execute("SELECT source,destination,COUNT(*),MAX(rowid),MAX(at) FROM messages WHERE cycle=? GROUP BY source,destination ORDER BY MAX(rowid)",(cid,)).fetchall() if cid else []
     recent=c.execute("SELECT rowid,at,source,destination,payload FROM messages ORDER BY rowid DESC LIMIT 20").fetchall()
+    # Preserve the last committed per-instrument exchange, even when the global journal is truncated.
+    latest=cid or c.execute("SELECT cycle FROM messages ORDER BY rowid DESC LIMIT 1").fetchone()
+    selected_cycle=latest if isinstance(latest,str) else latest[0] if latest else None
+    by_symbol={}
+    if selected_cycle:
+        for i,t,a,b,p in c.execute("SELECT rowid,at,source,destination,payload FROM messages WHERE cycle=? ORDER BY rowid DESC",(selected_cycle,)):
+            d=json.loads(p)
+            symbol=d.get("symbol")
+            if symbol:
+                group=by_symbol.setdefault(symbol,[])
+                if len(group)<14:
+                    group.append(dict(seq=i,at=t,source=a,destination=b,symbol=symbol,summary=d.get("summary","Échange archivé")))
     return dict(status="ready",observed=counts[0],evaluated=counts[1],pending=counts[0]-counts[1],
         historical_runs=c.execute("SELECT COUNT(*) FROM learning_runs").fetchone()[0],
         total_messages=c.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
@@ -24,7 +36,7 @@ def _summary(c,cid=None):
         routes=[dict(source=a,destination=b,count=n,seq=i,at=t) for a,b,n,i,t in rows],
         recent=[dict(seq=i,at=t,source=a,destination=b,symbol=d.get("symbol"),summary=d.get("summary","Échange archivé"))
                 for i,t,a,b,p in recent for d in [json.loads(p)]],
-        execution="locked",automatic_weight_changes=False)
+        recent_by_symbol=by_symbol, journal_cycle=selected_cycle, execution="locked",automatic_weight_changes=False)
 
 def summary(db=None):
     with closing(sqlite3.connect(db or DB,timeout=10)) as c,c:

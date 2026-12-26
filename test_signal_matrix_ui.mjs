@@ -23,7 +23,7 @@ try{
 
  await send('Runtime.enable');await send('Page.enable');await send('Page.navigate',{url:'http://127.0.0.1:8771/?v=matrix-test'});
  await until(()=>evaluate("window.nexusState?.markets?.EURUSD?.ok && document.querySelectorAll('#matrix .qn-matrix-row').length===6"),90000);
- const expected=await evaluate("(async()=>{const {matrixRows}=await import('./nexus28.mjs?v=matrix2');return matrixRows(window.nexusState.markets.EURUSD).map(r=>r.text)})()");
+ const expected=await evaluate("(async()=>{const {matrixRows}=await import('./nexus28.mjs?v=chartsync2');return matrixRows(window.nexusState.markets.EURUSD).map(r=>r.text)})()");
  const actual=await evaluate("[...document.querySelectorAll('#matrix .qn-matrix-row span:last-child')].map(e=>e.textContent)");
  assert.deepEqual(actual,expected);
  assert.ok(actual.every(x=>x!=='NON ÉVALUÉ'&&x!=='INDISPONIBLE'));
@@ -32,12 +32,12 @@ try{
  await evaluate("window.quantumMarkets.select('GBPJPY')");
  await until(()=>evaluate("document.querySelector('#matrix .qn-matrix-context').textContent.includes('GBPJPY')"),2000);
  const actual2=await evaluate("[...document.querySelectorAll('#matrix .qn-matrix-row span:last-child')].map(e=>e.textContent)");
- const expected2=await evaluate("(async()=>{const {matrixRows}=await import('./nexus28.mjs?v=matrix2');return matrixRows(window.nexusState.markets.GBPJPY).map(r=>r.text)})()");
+ const expected2=await evaluate("(async()=>{const {matrixRows}=await import('./nexus28.mjs?v=chartsync2');return matrixRows(window.nexusState.markets.GBPJPY).map(r=>r.text)})()");
  assert.deepEqual(actual2,expected2);
  await evaluate("window.quantumMarkets.select('AUDCAD')");
  assert.equal(await evaluate("[...document.querySelectorAll('#matrix .qn-matrix-row span:last-child')].every(e=>e.textContent==='HORS CYCLE')"),true);
  // UI-only test: a temporarily empty or failed cycle must not replace real cached rows with fabricated results.
- const fallback=await evaluate("(async()=>{const {attachSignalMatrix}=await import('./nexus28.mjs?v=matrix2');const host=document.createElement('div');const a=attachSignalMatrix(host);window.quantumMarkets.active='EURUSD';a.update(window.nexusState);a.update({markets:{}},false);return {context:host.querySelector('p').textContent,rows:[...host.querySelectorAll('.qn-matrix-row span:last-child')].map(e=>e.textContent)}})()");
+ const fallback=await evaluate("(async()=>{const {attachSignalMatrix}=await import('./nexus28.mjs?v=chartsync2');const host=document.createElement('div');const a=attachSignalMatrix(host);window.quantumMarkets.active='EURUSD';a.update(window.nexusState);a.update({markets:{}},false);return {context:host.querySelector('p').textContent,rows:[...host.querySelectorAll('.qn-matrix-row span:last-child')].map(e=>e.textContent)}})()");
  assert.match(fallback.context,/Serveur indisponible/);assert.deepEqual(fallback.rows,expected);
  await evaluate("window.quantumMarkets.select('EURUSD')");
  console.log(JSON.stringify({EURUSD:actual,GBPJPY:actual2,context:stamp,errors:errors.length}));
