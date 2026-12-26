@@ -1,14 +1,24 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quantum Nexus | Senior Desk V2.8</title><link rel="stylesheet" href="style.css?v=hud01"></head><body>
-<header><div><b>◈ QUANTUM NEXUS</b><small> SENIOR TRADING DESK / V2.8</small></div><span class="tag">MT5 · LECTURE SEULE</span><span id="clock"></span><button id="stop" title="Suspendre l'animation">■ PAUSE VISUELLE</button></header>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quantum Nexus | V3 | Quantitative Intelligence</title><link rel="stylesheet" href="style.css?v=quant3b"></head><body>
+<header><div><b>◈ QUANTUM NEXUS</b><small> QUANTITATIVE INTELLIGENCE / V3</small></div><span class="tag">MT5 · LECTURE SEULE</span><span id="clock"></span><button id="stop" title="Suspendre l'animation">■ PAUSE VISUELLE</button></header>
 <div class="nav-toolbar"><span id="nav-edit-hint">Menu personnalisable</span><button type="button" id="nav-edit" aria-pressed="false">✥ Organiser le menu</button><button type="button" id="nav-reset" hidden>Réinitialiser</button></div><nav id="nav" aria-label="Navigation principale"></nav>
 <main id="dashboard">
 <section class="metrics" id="metrics"></section>
+<section class="v3-context" aria-label="Contexte du marché"><div><small>INSTRUMENT ACTIF</small><strong id="v3-active">EUR / USD · M15</strong></div><div><small>COTATION MT5</small><strong id="v3-tick">Vérification</strong></div><div><small>CYCLE MULTI-AGENTS</small><strong id="v3-cycle">Vérification</strong></div><div><small>EXÉCUTION</small><strong class="v3-locked">VERROUILLÉE</strong></div></section>
 <section class="layout">
 <article class="core"><h3>NEURAL CORE <span>ORBITE VISUELLE · TRANSFERTS JOURNALISÉS</span></h3><canvas id="neural"></canvas><div id="agents"></div></article>
-<aside class="desk-side"><article id="radar-card"><h3>RADAR DES MARCHÉS</h3><div id="markets"></div></article><article id="connection-card"><h3>CONNEXIONS</h3><div id="connections"></div><div class="line">Cycle visuel <strong id="cycle">180 s</strong></div></article></aside>
+<aside class="v3-left"><article id="radar-card"><h3>RADAR DES MARCHÉS</h3><label class="v3-radar-search"><input type="search" id="v3-market-search" placeholder="Rechercher un instrument" aria-label="Rechercher un instrument du radar" autocomplete="off"></label><div id="markets"></div></article><article id="connection-card"><h3>CONNEXIONS</h3><div id="connections"></div><div class="line">Cycle visuel <strong id="cycle">180 s</strong></div></article></aside>
+<aside class="desk-side v3-right" aria-label="Scanner et intelligence collective"><article class="v3-memory"><h3>INTELLIGENCE COLLECTIVE <span>CYCLE M15</span></h3><div id="v3-memory-numbers" class="v3-memory-numbers"></div><div id="v3-peer-list" class="v3-peer-list"></div><p id="v3-memory-source" class="v3-source">En attente du journal Nexus.</p></article></aside>
 </section>
-<section class="charts" id="charts"></section>
+<section class="charts" id="charts" aria-label="Graphiques MT5"></section>
+<section id="v3-quant" class="v3-quant" aria-label="Analyse quantitative">
+ <article class="v3-surface"><h3>SURFACE DE VOLATILITÉ <span>MT5 · HISTORIQUE</span></h3>
+  <div class="v3-quant-top"><div><strong id="v3-vol">—</strong><small>Volatilité réalisée · 20 bougies</small></div><button type="button" id="v3-rotate" aria-pressed="true" title="Activer ou suspendre la rotation">Rotation</button><button type="button" id="v3-reset-view">Recentrer</button></div>
+  <div class="v3-surface-stage"><canvas id="v3-vol-canvas" aria-label="Surface 3D de volatilité historique par fenêtre et instant" role="img"></canvas><div id="v3-surface-empty" class="v3-empty">Chargement des bougies MT5…</div></div>
+  <div class="v3-axis"><span>Temps →</span><span>Fenêtres : 5 à 60 bougies</span><span id="v3-vol-scale">—</span></div><p class="v3-source" id="v3-vol-source">Calcul local des écarts-types des rendements logarithmiques. Aucune prévision.</p>
+ </article>
+ <article class="v3-correlation"><h3>CORRÉLATIONS <span>RENDEMENTS · PEARSON</span></h3><div id="v3-corr" class="v3-corr-content" aria-live="polite">En attente des quatre séries.</div><div class="v3-corr-legend"><span>−1</span><i></i><span>+1</span></div><p class="v3-source" id="v3-corr-source">Fenêtre de 120 rendements maximum, dates alignées, même timeframe. N/D si échantillon insuffisant.</p></article>
+</section>
 <section class="desk-tools" id="desk-tools">
 <article id="risk-card"><h3>CONTRÔLE DU RISQUE <span>FTMO · LECTURE SEULE</span></h3><div id="risk-panel">Lecture du compte MT5...</div></article>
 <div id="desk-center" class="desk-column"><article id="calendar-card"><h3>ANNONCES DU JOUR <span>HEURE DE PARIS</span></h3><div id="daily-calendar">Chargement...</div><details><summary>Sources macro et publications récentes</summary><div id="macro-live">Vérification...</div></details></article>
@@ -18,7 +28,7 @@
 <section class="bottom"><article><h3>MATRICE DES SIGNAUX</h3><div id="matrix"></div></article><article><h3>JOURNAL SYSTÈME</h3><div id="log"></div></article><article><h3>CONFIGURATION</h3><label>Intervalle visuel <select id="interval"><option>120</option><option selected>180</option><option>300</option></select> s</label><p><button id="reset">Réinitialiser le cycle visuel</button></p><p class="muted">Aucun envoi d'ordre. Exécution verrouillée.</p></article></section>
 </main><section id="page" hidden></section>
 <footer>QUANTUM NEXUS // MT5 : LECTURE SEULE · LES COTATIONS ANCIENNES SONT SIGNALÉES · AUCUN ORDRE</footer>
-<script src="app.js?v=transactions1"></script><script type="module" src="quantum3d.mjs?v=chartsync2"></script><script type="module" src="market.mjs?v=chartsync2"></script><script type="module" src="senior.mjs?v=chartsync2"></script>
+<script src="app.js?v=transactions1"></script><script type="module" src="quantum3d.mjs?v=quant3b"></script><script type="module" src="market.mjs?v=quant3b"></script><script type="module" src="senior.mjs?v=chartsync2"></script>
 <script type="module" src="visual27.mjs?v=ichi48"></script>
 <script type="module" src="nexus28.mjs?v=chartsync2"></script>
 </body></html>

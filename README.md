@@ -40,3 +40,12 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 
 ## Transactions dans le cockpit
 - Positions et exécutions MT5 des 30 derniers jours (20 dernières lignes, uniquement achats/ventes), actualisation 30 s, lecture seule. La carte est sous les annonces; bouton Transactions retiré. Historique indisponible distinct d'un historique vide.
+
+
+## V3 — Quantitative Intelligence (26/12/2026)
+- Interface originale à trois colonnes; anciens modules, boutons, synchronisation et lecture seule MT5 préservés. Sauvegarde V2 avant modification.
+- Surface 3D Three.js: écart-type échantillonnal des rendements log par bougie (%, non annualisé), 6 fenêtres (5,10,20,30,40,60), 44 derniers instants; dernière bougie exclue par prudence. Les intervalles non consécutifs donnent des trous, pas de valeurs inventées. Rotation désactivable et manipulation de la vue.
+- Corrélations Pearson: jusqu'à 120 rendements réellement alignés, même timeframe et au moins 20 observations, variance non nulle; N/D sinon. Corrélations descriptives, pas des prévisions.
+- Intelligence collective: données du journal M15, compteurs globaux distincts des échanges propres à la paire; BGE-M3 indexé si disponible. Recherche seulement, aucune exécution ni modification automatique des poids. Aucun nouvel accès réseau ou ordre.
+
+- Tests V3 : `node test_v3_ui.mjs` ; tests de regression `node test_chart_sync_ui.mjs` et `node test_signal_matrix_ui.mjs`. La surface WebGL, les 16 cellules, le filtre du radar, la selection synchronisee et la largeur mobile sont verifies.

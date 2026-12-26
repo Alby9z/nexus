@@ -3,7 +3,9 @@ const root=document.getElementById('charts');
 const forex=["AUDCAD","AUDCHF","AUDJPY","AUDNZD","AUDUSD","CADCHF","CADJPY","CHFJPY","EURAUD","EURCAD","EURCHF","EURCZK","EURGBP","EURHUF","EURJPY","EURNOK","EURNZD","EURPLN","EURUSD","GBPAUD","GBPCAD","GBPCHF","GBPJPY","GBPNZD","GBPUSD","NZDCAD","NZDCHF","NZDJPY","NZDUSD","USDCAD","USDCHF","USDCNH","USDCZK","USDHKD","USDHUF","USDILS","USDMXN","USDNOK","USDPLN","USDSEK","USDSGD","USDZAR","XAUUSD","BTCUSD"];
 const frames=['M1','M5','M15','M30','H1','H4','D1'];
 const pair=s=>s.length===6?s.slice(0,3)+' / '+s.slice(3):s;
+import * as T from './node_modules/three/build/three.module.js';
 const cards=[];
+const histories=new Map();
 const desk=window.quantumMarkets={symbols:forex,active:'EURUSD',activeFrame:'M15',activeCard:0,quotes:{},marketStats:{},intent:null,
  select(s,f,cardIndex){
    if(!forex.includes(s))return;
@@ -49,7 +51,7 @@ for(const initial of ['EURUSD','GBPJPY','GER40.cash','XAUEUR']){
  const draft=el('div','market-draft','Préparation manuelle · aucun ordre');draft.setAttribute('role','status');panel.append(draft);
  const host=el('div','chart-host');panel.append(host);
  const status=el('div','market-status','Connexion MT5...');panel.append(status);
- const chart=createChart(host,{autoSize:true,layout:{background:{color:'#080f20'},textColor:'#b9dcef',attributionLogo:true,fontSize:10},grid:{vertLines:{color:'#152b40'},horzLines:{color:'#152b40'}},timeScale:{timeVisible:true},rightPriceScale:{borderColor:'#32617b'}});
+ const chart=createChart(host,{autoSize:true,layout:{background:{color:'#070d16'},textColor:'#aabdd2',attributionLogo:true,fontSize:10},grid:{vertLines:{color:'#172333'},horzLines:{color:'#172333'}},timeScale:{timeVisible:true},rightPriceScale:{borderColor:'#32617b'}});
  const series=chart.addSeries(CandlestickSeries,{upColor:'#48f5a0',downColor:'#ff5470',borderVisible:false,wickUpColor:'#48f5a0',wickDownColor:'#ff5470'});
  const volume=chart.addSeries(HistogramSeries,{priceScaleId:'',priceFormat:{type:'volume'}});volume.priceScale().applyOptions({scaleMargins:{top:.84,bottom:0}});
  let revision=0,loadedKey='',busy=false,queued=false,configuredSymbol=initial,configuredFrame='M15';
@@ -61,8 +63,9 @@ for(const initial of ['EURUSD','GBPJPY','GER40.cash','XAUEUR']){
    if(digits>=0&&digits<=8)series.applyOptions({priceFormat:{type:'price',precision:digits,minMove:10**(-digits)}});
    series.setData(bars.map(({time,open,high,low,close})=>({time,open,high,low,close})));volume.setData(bars.map(b=>({time:b.time,value:b.tick_volume,color:b.close>=b.open?'#48f5a055':'#ff547055'})));if(loadedKey!==s+f){chart.timeScale().fitContent();loadedKey=s+f}
    if(bars.length>=25){const end=bars.at(-2),start=bars.at(-25);desk.marketStats[s]={frame:f,change:(end.close/start.close-1)*100,stamp:end.time};renderRadar()}
+   histories.set(cardIndex,{symbol:s,frame:f,bars:bars.slice(0,-1)});document.dispatchEvent(new CustomEvent('qn-v3-bars'));
    status.textContent=bars.length+' bougies · '+new Date(bars.at(-1).time*1000).toLocaleString('fr-FR')+' · MT5';
-   }catch(e){if(rev===revision){series.setData([]);volume.setData([]);loadedKey='';status.textContent='MT5 : '+e.message}}finally{busy=false;if(queued){queued=false;load()}}
+   }catch(e){if(rev===revision){histories.delete(cardIndex);document.dispatchEvent(new CustomEvent('qn-v3-bars'));series.setData([]);volume.setData([]);loadedKey='';status.textContent='MT5 : '+e.message}}finally{busy=false;if(queued){queued=false;load()}}
  }
  function render(){
    const s=symbol.value,q=desk.quotes[s],selected=desk.activeCard===cardIndex;instrument.textContent=pair(s);panel.classList.toggle('linked',selected);panel.dataset.symbol=s;panel.dataset.frame=tf.value;panel.dataset.active=String(selected);
@@ -81,14 +84,16 @@ for(const initial of ['EURUSD','GBPJPY','GER40.cash','XAUEUR']){
  const activate=()=>desk.select(symbol.value,tf.value,cardIndex);instrument.onclick=activate;chart.subscribeClick(activate);
  function configure(s,f){
    if(s===configuredSymbol&&f===configuredFrame)return;
-   symbol.value=s;tf.value=f;configuredSymbol=s;configuredFrame=f;revision++;series.setData([]);volume.setData([]);status.textContent='Chargement…';load();
+   symbol.value=s;tf.value=f;configuredSymbol=s;configuredFrame=f;revision++;histories.delete(cardIndex);document.dispatchEvent(new CustomEvent('qn-v3-bars'));series.setData([]);volume.setData([]);status.textContent='Chargement…';load();
  }
  symbol.onchange=activate;tf.onchange=activate;
  cards.push({symbol,tf,render,load,configure});load();setInterval(()=>{if(!root.closest('[hidden]'))load()},20000);
 }
 function renderRadar(){
  const radar=document.getElementById('markets');if(!radar)return;const scroll=radar.scrollTop;radar.classList.add("radar-scroll");radar.replaceChildren();
+ const filter=(document.getElementById('v3-market-search')?.value||'').toUpperCase().replace(/\s|\//g,'');
  for(const s of radarSymbols()){
+   if(filter&&!s.toUpperCase().includes(filter))continue;
    const q=desk.quotes[s],button=el('button','radar-row'+(desk.active===s?' selected':''));
    const left=el('span'),right=el('span','radar-value');left.append(el('strong','',pair(s)),el('small','',q?.ok?'Spread '+q.spread.toFixed(2)+' '+q.unit_label:'Flux indisponible'));
    if(q?.ok){const age=Date.now()/1000-q.time;right.append(el('strong','',q.bid.toFixed(q.digits)),el('small',age>=-5&&age<=120?'positive':'off',age>=-5&&age<=120?'Tick récent':age < -5?'Horloge décalée':'Ancien · '+new Date(q.time*1000).toLocaleDateString('fr-FR')))}
@@ -106,13 +111,14 @@ async function pollQuotes(){
  finally{quoteBusy=false;renderRadar();document.dispatchEvent(new CustomEvent('qn-quotes'));if(quoteAgain){quoteAgain=false;pollQuotes()}}
 }
 document.addEventListener('qn-pair',()=>pollQuotes());
+document.getElementById('v3-market-search')?.addEventListener('input',renderRadar);
 renderRadar();pollQuotes();setInterval(pollQuotes,5000);
 
 ;(()=>{
 const host=document.querySelector('.desk-side');if(!host||document.getElementById('holo-scanner'))return;
 const card=document.createElement('article');card.id='holo-scanner';
 card.innerHTML=`<h3>QUANTUM HOLO SCANNER</h3><div class="hs-controls"><select class="hs-symbol" aria-label="Paire Forex"></select><select class="hs-frame" aria-label="Temporalite"><option>M1</option><option>M5</option><option selected>M15</option><option>M30</option><option>H1</option><option>H4</option><option>D1</option></select></div><div class="hs-pair">EUR/USD</div><svg viewBox="0 0 340 310" aria-label="Consensus directionnel"><defs><radialGradient id="hs-glow"><stop stop-color="#fff"/><stop offset=".25" stop-color="#9efbff"/><stop offset="1" stop-color="#17caff" stop-opacity="0"/></radialGradient><filter id="hs-light"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g class="hs-rings"></g><g class="hs-ticks"></g><g fill="none" stroke="#38dfff" opacity=".2"><path d="M170 8V290 M15 155H325"/><ellipse cx="170" cy="155" rx="145" ry="48" transform="rotate(35 170 155)"/><ellipse cx="170" cy="155" rx="145" ry="48" transform="rotate(-35 170 155)"/></g><g fill="none" stroke-width="5" filter="url(#hs-light)"><path d="M47 155 A123 123 0 0 1 108.5 48.5" stroke="#ff4268"/><path d="M108.5 48.5 A123 123 0 0 1 231.5 48.5" stroke="#ffc65b"/><path d="M231.5 48.5 A123 123 0 0 1 293 155" stroke="#22ffab"/></g><g font-size="12" font-weight="bold" text-anchor="middle"><text x="78" y="111" fill="#ff4268">SELL</text><text x="170" y="61" fill="#ffc65b">NEUTRE</text><text x="262" y="111" fill="#22ffab">BUY</text></g><g class="hs-sweep"><path d="M170 155 L170 18 A137 137 0 0 1 238.5 36.4 Z" fill="#25dcff" opacity=".10"/></g><g class="hs-needle" filter="url(#hs-light)"><path d="M165 133 L170 65 L175 133 Z" fill="currentColor"/></g><circle cx="170" cy="155" r="42" fill="#071624" stroke="currentColor" stroke-opacity=".5"/><circle class="hs-orbit" cx="170" cy="155" r="35" fill="none" stroke="currentColor" stroke-dasharray="14 5 2 5"/><circle class="hs-pulse" cx="170" cy="155" r="30" fill="url(#hs-glow)"/><g class="hs-orbit" fill="none" stroke="currentColor" filter="url(#hs-light)"><ellipse cx="170" cy="155" rx="29" ry="10"/><ellipse cx="170" cy="155" rx="29" ry="10" transform="rotate(60 170 155)"/><ellipse cx="170" cy="155" rx="29" ry="10" transform="rotate(120 170 155)"/><circle cx="199" cy="155" r="2" fill="#fff"/></g><text class="hs-state" x="170" y="230" fill="currentColor" text-anchor="middle" font-size="23" font-weight="bold">ATTENTE</text><text class="hs-percent" x="170" y="255" fill="currentColor" text-anchor="middle" font-size="18">—</text><text x="170" y="275" fill="#819db5" text-anchor="middle" font-size="10">CONSENSUS DIRECTIONNEL</text></svg><div class="hs-counts">—</div><div class="hs-status">Chargement MT5</div>`;
-host.append(card);
+host.prepend(card);
 const q=s=>card.querySelector(s),ns='http://www.w3.org/2000/svg';
 const link=el('div','hs-link');link.innerHTML='<div class="hs-link-head"><strong>FLUX DES AGENTS</strong><span class="hs-link-state">—</span></div><div class="hs-link-context"></div><div class="hs-link-route"></div><div class="hs-link-global"></div><div class="hs-link-intent"></div>';card.append(link);
 function renderLink(){
@@ -135,3 +141,121 @@ document.addEventListener('qn-pair',()=>{q('.hs-frame').value=desk.activeFrame;r
 })();
 
 ;(()=>{const scanner=document.getElementById('holo-scanner');if(!scanner)return;const host=scanner.parentElement;const connection=[...host.children].find(e=>e!==scanner&&e.querySelector('h2,h3,h4')?.textContent.trim().toUpperCase()==='CONNEXIONS');if(connection)host.insertBefore(scanner,connection)})();
+
+/* V3 analytics: read-only views of the closed MT5 bars already loaded by each card. */
+const seconds={M1:60,M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
+function returns(record){
+ if(!record||!seconds[record.frame])return [];
+ const b=[...new Map(record.bars.filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close)&&x.close>0).map(x=>[x.time,x])).values()].sort((a,b)=>a.time-b.time);
+ return b.slice(1).map((x,i)=>({time:x.time,value:x.time-b[i].time===seconds[record.frame]?Math.log(x.close/b[i].close):null}));
+}
+function std(values){
+ if(values.length<2||values.some(v=>!Number.isFinite(v)))return null;
+ const mean=values.reduce((a,b)=>a+b,0)/values.length;
+ return Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/(values.length-1))*100;
+}
+function correlation(a,b){
+ if(!a||!b||a.frame!==b.frame)return null;
+ const aa=returns(a),bb=new Map(returns(b).map(x=>[x.time,x.value]));
+ const pairs=aa.filter(x=>Number.isFinite(x.value)&&Number.isFinite(bb.get(x.time))).slice(-120).map(x=>[x.value,bb.get(x.time)]);
+ const n=pairs.length;if(n<20)return null;
+ const x=pairs.reduce((s,p)=>s+p[0],0)/n,y=pairs.reduce((s,p)=>s+p[1],0)/n;
+ let cov=0,vx=0,vy=0;for(const [a,b] of pairs){cov+=(a-x)*(b-y);vx+=(a-x)**2;vy+=(b-y)**2}
+ return vx>0&&vy>0?{r:Math.max(-1,Math.min(1,cov/Math.sqrt(vx*vy))),n}:null;
+}
+const windows=[5,10,20,30,40,60];
+function surface(record){
+ const r=returns(record),endpoints=r.slice(-44);
+ const base=r.length-endpoints.length;
+ const values=windows.map(w=>endpoints.map((_,j)=>{const end=base+j+1;return end>=w?std(r.slice(end-w,end).map(x=>x.value)):null}));
+ return {times:endpoints.map(x=>x.time),values,vol:std(r.slice(-20).length===20?r.slice(-20).map(x=>x.value):[])};
+}
+window.quantumV3={returns,std,correlation,surface,histories}; // Test and diagnostics; no broker calls.
+const byId=id=>document.getElementById(id);
+const fmtPct=n=>Number.isFinite(n)?n.toLocaleString('fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3})+' %':'—';
+const rawDate=t=>Number.isFinite(t)?new Date(t*1000).toISOString().slice(0,16).replace('T',' ')+' UTC brut MT5':'—';
+const volCanvas=byId('v3-vol-canvas'),stage=volCanvas?.parentElement,empty=byId('v3-surface-empty');
+let renderer3,scene3,camera3,model3,mesh3,wire3,grid3,shown=false,rotation=!matchMedia('(prefers-reduced-motion: reduce)').matches,angle=-.24,tilt=.02,lastRender=0,drag=null,dirty=true,lastSurfaceKey='';
+try{
+ renderer3=new T.WebGLRenderer({canvas:volCanvas,alpha:true,antialias:true});
+ renderer3.setPixelRatio(Math.min(devicePixelRatio,1.6));scene3=new T.Scene();camera3=new T.PerspectiveCamera(36,1,.1,100);camera3.position.set(5.5,4.9,8.35);camera3.lookAt(0,.7,0);
+ model3=new T.Group();scene3.add(model3);grid3=new T.GridHelper(8,12,0x446172,0x213040);grid3.position.y=-.12;grid3.scale.z=.59;model3.add(grid3);
+}catch(e){renderer3=null;empty.textContent='Surface WebGL indisponible sur cet appareil.'}
+function setSurface(record){
+ const v=surface(record),key=JSON.stringify([record?.symbol,record?.frame,v.times,v.values]);if(key===lastSurfaceKey)return;lastSurfaceKey=key;
+ byId('v3-vol').textContent=fmtPct(v.vol);
+ byId('v3-vol-source').textContent=record?record.symbol+' · '+record.frame+' · '+rawDate(v.times.at(-1))+' · écart-type par bougie, non annualisé; historique, pas une prévision.':'Aucune série MT5 clôturée pour la sélection.';
+ const points=v.values.flat().filter(Number.isFinite),min=points.length?Math.min(...points):0,max=points.length?Math.max(...points):0;
+ byId('v3-vol-scale').textContent=points.length?fmtPct(min)+' — '+fmtPct(max):'—';
+ if(mesh3){model3.remove(mesh3,wire3);mesh3.geometry.dispose();mesh3.material.dispose();wire3.material.dispose();mesh3=wire3=null;}
+ if(!renderer3){empty.hidden=false;return}
+ if(v.times.length<2||!points.length){empty.hidden=false;empty.textContent='Historique insuffisant ou indisponible';shown=false;dirty=true;return}
+ const cols=v.times.length,positions=[],colors=[],indices=[];
+ for(let i=0;i<windows.length;i++)for(let j=0;j<cols;j++){
+   const val=v.values[i][j],ratio=Number.isFinite(val)?(max>0?val/max:0):0;
+   positions.push((j/(cols-1)-.5)*7.5,ratio*2.7,(i/(windows.length-1)-.5)*4.4);
+   const c=new T.Color().setHSL(.52+ratio*.28,.86,.27+ratio*.27);colors.push(c.r,c.g,c.b);
+ }
+ for(let i=0;i<windows.length-1;i++)for(let j=0;j<cols-1;j++){
+   if(![v.values[i][j],v.values[i+1][j],v.values[i][j+1],v.values[i+1][j+1]].every(Number.isFinite))continue;
+   const a=i*cols+j,b=a+1,c=a+cols,d=c+1;indices.push(a,c,b,b,c,d);
+ }
+ if(!indices.length){empty.hidden=false;empty.textContent='Pas assez de fenêtres continues';shown=false;dirty=true;return}
+ const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+ mesh3=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.88}));
+ wire3=new T.Mesh(geometry,new T.MeshBasicMaterial({wireframe:true,color:0x9fe5ff,transparent:true,opacity:.19}));wire3.position.y=.008;model3.add(mesh3,wire3);
+ empty.hidden=true;shown=true;dirty=true;
+}
+if(renderer3){
+ const observer=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer3.setSize(w,h,false);camera3.aspect=w/h;camera3.updateProjectionMatrix();dirty=true});observer.observe(stage);
+ let visible=true;new IntersectionObserver(es=>{visible=es[0].isIntersecting;dirty=true}).observe(stage);
+ volCanvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,a:angle,t:tilt};volCanvas.setPointerCapture(e.pointerId)});
+ volCanvas.addEventListener('pointermove',e=>{if(!drag)return;angle=drag.a+(e.clientX-drag.x)*.009;tilt=Math.max(-.35,Math.min(.4,drag.t+(e.clientY-drag.y)*.006));dirty=true});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])volCanvas.addEventListener(type,()=>{drag=null});
+ function frame(now){requestAnimationFrame(frame);if(!visible||document.hidden||stage.closest('[hidden]'))return;
+   if(now-lastRender<65)return;lastRender=now;
+   const paused=/REPRENDRE/i.test(byId('stop')?.textContent||'');
+   if(shown&&rotation&&!drag&&!paused){angle+=.004;dirty=true}
+   if(dirty){model3.rotation.set(tilt,angle,0);renderer3.render(scene3,camera3);dirty=false}
+ }requestAnimationFrame(frame);
+}
+byId('v3-rotate')?.setAttribute('aria-pressed',String(rotation));
+byId('v3-rotate')?.addEventListener('click',()=>{rotation=!rotation;byId('v3-rotate').setAttribute('aria-pressed',String(rotation));dirty=true});
+byId('v3-reset-view')?.addEventListener('click',()=>{angle=-.24;tilt=.02;dirty=true});
+let corrKey='';
+function renderCorr(){
+ const items=[...document.querySelectorAll('.market-card')].map((c,i)=>({symbol:c.dataset.symbol||cards[i]?.symbol.value||'—',frame:c.dataset.frame||cards[i]?.tf.value,record:histories.get(i)}));
+ const matrix=items.map(a=>items.map(b=>correlation(a.record,b.record)));
+ const key=JSON.stringify([items.map(({symbol,frame})=>[symbol,frame]),matrix]);if(key===corrKey)return;corrKey=key;
+ const table=el('table','v3-heat');table.setAttribute('aria-label','Corrélations de rendements historiques');
+ const head=el('thead'),hr=el('tr');hr.append(el('th','',''));for(const a of items){const th=el('th','',a.symbol);th.title=a.symbol+' '+a.frame;hr.append(th)}head.append(hr);table.append(head);
+ const body=el('tbody');items.forEach((a,i)=>{const tr=el('tr'),th=el('th','',a.symbol);th.title=a.symbol+' '+a.frame;tr.append(th);
+  items.forEach((b,j)=>{const c=matrix[i][j],td=el('td','',c?c.r.toFixed(2):'N/D');if(c){const intensity=.15+.58*Math.abs(c.r);td.style.background=c.r<0?'rgba(234,84,135,'+intensity+')':'rgba(24,181,198,'+intensity+')';td.title=c.n+' rendements alignés · '+a.frame}else{td.className='v3-na';td.title='Timeframe différent, absence de données ou moins de 20 rendements alignés'}tr.append(td)});body.append(tr)});table.append(body);byId('v3-corr').replaceChildren(table);
+}
+function renderContext(){
+ byId('v3-active').textContent=pair(desk.active)+' · '+desk.activeFrame;
+ const q=desk.quotes[desk.active];let freshness='Indisponible';
+ if(q?.ok){const age=Date.now()/1000-q.time;freshness=age>=-5&&age<=120?'Tick récent':age< -5?'Horloge décalée':'Dernier tick ancien';}
+ const title=byId('v3-tick');title.textContent=freshness;title.dataset.state=freshness==='Tick récent'?'good':'warn';title.title=q?.ok?rawDate(q.time):'';
+ const n=window.nexusState;byId('v3-cycle').textContent=window.nexusOnline&&n?(n.status==='ready'&&n.stage==='WAITING'?'En attente du prochain cycle':({ready:'Terminé',running:'En cours',error:'Erreur',degraded:'Partiel'}[n.status]||n.status)+' · '+(n.stage||'')):'Indisponible';
+}
+let memoryKey='';
+function renderMemory(){
+ const n=window.nexusState,c=n?.collective,market=n?.markets?.[desk.active],list=c?.recent_by_symbol?.[desk.active]||[],mem=market?.memory;
+ const key=JSON.stringify([desk.active,window.nexusOnline,c?.total_messages,c?.evaluated,list,mem?.indexed,mem?.status]);if(key===memoryKey)return;memoryKey=key;
+ const cells=byId('v3-memory-numbers');cells.replaceChildren();
+ for(const [label,value] of [['Échanges globaux',c?.total_messages],['Observations évaluées',c?.evaluated],['Vecteurs · paire',mem?.indexed],['Messages · paire',c?.recent_by_symbol?list.length:null]]){const box=el('div','v3-memory-stat');box.append(el('small','',label),el('strong','',Number.isFinite(value)?String(value):'—'));cells.append(box)}
+ const rows=byId('v3-peer-list');rows.replaceChildren();
+ const groups=new Map();for(const e of list){const k=e.source+' → '+e.destination;groups.set(k,(groups.get(k)||0)+1)}
+ for(const [label,value] of [...groups].slice(0,6)){const row=el('div','v3-peer-row');row.append(el('span','',label));const meter=el('div','v3-peer-track'),bar=el('i');bar.style.width=(100*value/Math.max(1,...groups.values()))+'%';meter.append(bar);row.append(meter,el('b','',String(value)));rows.append(row)}
+ if(!rows.children.length)rows.append(el('p','muted','Aucun échange disponible pour cet instrument.'));
+ byId('v3-memory-source').textContent=pair(desk.active)+' · journal M15 distinct du timeframe graphique. '+(window.nexusOnline?'Dernier cycle enregistré.':'Serveur non confirmé · dernière donnée reçue.')+' '+(mem?.status?'Mémoire BGE-M3 : '+mem.status+'.':'');
+}
+function renderAnalytics(){
+ renderContext();const a=histories.get(desk.activeCard);
+ setSurface(a?.symbol===desk.active&&a?.frame===desk.activeFrame?a:null);renderCorr();renderMemory();
+}
+for(const event of ['qn-v3-bars','qn-pair'])document.addEventListener(event,renderAnalytics);
+document.addEventListener('qn-quotes',renderContext);
+document.addEventListener('qn-nexus',()=>{renderContext();renderMemory()});
+renderAnalytics();

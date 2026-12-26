@@ -21,7 +21,23 @@ const oldBridgeLines=scene.children.filter(n=>n.isLine);oldBridgeLines.forEach(l
 const aiNames=['OPENAI','CLAUDE','GROK','OLLAMA'],aiNodes=[],aiOrbit=new T.Group();scene.add(aiOrbit);aiOrbit.position.copy(core3.position);
 aiNames.forEach((name,i)=>{const a=i*Math.PI/2+.5,c=[0x48f5a0,0xffb454,0xe5f7ff,0xba83ff][i],p=new T.Vector3(Math.cos(a)*3.6,Math.sin(a)*2.45,0);const n=new T.Mesh(new T.SphereGeometry(.09,12,12),new T.MeshBasicMaterial({color:c}));n.position.copy(p);aiOrbit.add(n,new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),p]),new T.LineBasicMaterial({color:c})));const b=document.createElement('button');b.className='orbit-label';b.textContent=name;b.style.color=b.style.borderColor='#'+c.toString(16).padStart(6,'0');b.style.setProperty('--agent-color',b.style.color);stage.append(b);b.onclick=()=>{detail.textContent=window.nexusAgentDetail?.(name)||'Cycle en attente';};aiNodes.push({n,b});});
 for(const dest of [core.position,core2.position]){for(let i=0;i<2;i++){const a=core3.position.clone(),b=dest.clone(),mid=a.clone().lerp(b,.5);mid.x+=(i?-.35:.35);const curve=new T.QuadraticBezierCurve3(a,mid,b);scene.add(new T.Line(new T.BufferGeometry().setFromPoints(curve.getPoints(60)),new T.LineBasicMaterial({color:i?0xba83ff:0x52dfff,transparent:true,opacity:.65})));for(let k=0;k<4;k++){const q=new T.Mesh(new T.SphereGeometry(.07,10,10),new T.MeshBasicMaterial({color:i?0xba83ff:0x52dfff}));scene.add(q);bridges.push({q,curve,phase:k/4,dir:i?-1:1,source:i?(dest===core.position?"A":"B"):"C",destination:i?"C":(dest===core.position?"A":"B")});}}}
-headings.forEach((b,i)=>{b.style.top='94%';b.style.left=i?'77%':'23%';b.style.fontSize='10px';b.style.letterSpacing='1px'});const title3=document.createElement('div');title3.textContent='C · ORCHESTRATION IA';title3.style.cssText='position:absolute;top:3%;left:50%;transform:translateX(-50%);color:#48f5a0;font-size:12px;letter-spacing:2px;white-space:nowrap';stage.append(title3);
+headings.forEach((b,i)=>{b.style.top='94%';b.style.left=i?'77%':'23%';b.style.fontSize='10px';b.style.letterSpacing='1px'});const title3=document.createElement('div');title3.textContent='C · ORCHESTRATION IA';title3.className='v3-core-heading';title3.style.cssText='position:absolute;top:3%;left:50%;transform:translateX(-50%);color:#48f5a0;font-size:12px;letter-spacing:2px;white-space:nowrap';stage.append(title3);
+
+// V3 ornamental spiral fields. These are local visuals, not agent messages.
+for(const [nucleus, tint] of [[core,0x55dff8],[core2,0xbc8df6],[core3,0x65efbd]]){
+ const spiral=new T.Group();
+ for(let arm=0;arm<3;arm++){
+  const pts=[],cols=[];
+  for(let i=0;i<130;i++){
+   const u=i/129,r=.7+u*1.67,a=arm*2*Math.PI/3+u*2*Math.PI*1.25;
+   pts.push(new T.Vector3(Math.cos(a)*r,Math.sin(a)*r,Math.sin(u*Math.PI*2)*.34));
+   const c=new T.Color(tint).lerp(new T.Color(0x7387fa),u*.62);cols.push(c.r,c.g,c.b);
+  }
+  const geo=new T.BufferGeometry().setFromPoints(pts);geo.setAttribute('color',new T.Float32BufferAttribute(cols,3));
+  spiral.add(new T.Line(geo,new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.27,blending:T.AdditiveBlending,depthWrite:false})));
+ }
+ spiral.rotation.set(.28,.36,.25);nucleus.add(spiral);
+}
 const activeTransfers=new Map();
 // Individual routes are driven exclusively by committed server messages.
 const routeQueue=[],routeSeen=new Set();
