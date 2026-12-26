@@ -127,7 +127,7 @@ const home=$('desk-tools'),chartHome=$('dashboard'),panels=[$('risk-card'),$('ca
 $('nav').addEventListener('click',e=>{
  const b=e.target.closest('button[data-page]');if(!b||$('nav').classList.contains('editing'))return;
  // Restore actual components home before moving one onto its dedicated page.
- for(const p of panels)home.append(p);chartHome.insertBefore(charts,home);
+ home.insertBefore(panels[0],$('desk-center'));$('desk-center').prepend(panels[1]);home.append(panels[2]);chartHome.insertBefore(charts,home);
  const map={'Marchés':charts,'Macro radar':panels[1],'Risque':panels[0],'Calculatrices':panels[2]};
  const p=map[b.textContent];if(p){$('page').replaceChildren(p);refreshAccount();renderCalendar();loadCalcSymbols()}
 },true);
@@ -138,3 +138,34 @@ $('nav').addEventListener('click',e=>{
  const p=map[b.textContent];if(p)$('page').replaceChildren(p);
 });
 refreshAccount();refreshCalendar();loadCalcSymbols();setInterval(refreshAccount,10000);setInterval(refreshCalendar,60000);
+
+// MT5 transaction panel: independent read-only snapshot, no order actions.
+const txn=$('transactions-panel');
+let txnBusy=false;
+function txDate(t){return Number.isFinite(t)?new Date(t*1000).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'}):'—'}
+function txTable(headers,rows){
+ const wrap=make('div','tx-scroll');const table=make('table','tx-table');
+ const head=make('thead'),hr=make('tr');headers.forEach(h=>{const th=make('th','',h);th.scope='col';hr.append(th)});head.append(hr);table.append(head);
+ const body=make('tbody');for(const r of rows){const tr=make('tr');r.forEach(x=>tr.append(make('td',x?.cls||'',x?.text??String(x??'—'))));body.append(tr)}table.append(body);wrap.append(table);return wrap
+}
+function txAmount(n,c){return {text:money(n,c),cls:Number.isFinite(n)?n>0?'positive':n<0?'negative':'':''}}
+function renderTransactions(a){
+ txn.replaceChildren();
+ const c=a.currency, top=make('div','tx-top');top.append(make('strong','',a.demo?'MT5 DÉMO':'MT5 · compte connecté'),make('span','state-badge good',c+' · LECTURE SEULE'));txn.append(top);
+ const stats=make('div','risk-minis');for(const [k,v] of [['Positions ouvertes',String(a.positions.length)],['Exécutions · 30 j',a.history_count===null?'—':String(a.history_count)]]){const e=make('div');e.append(make('small','',k),make('strong','',v));stats.append(e)}txn.append(stats);
+ const pos=make('section','tx-section');pos.append(make('h4','','Positions ouvertes'));
+ if(a.positions.length)pos.append(txTable(['Instrument','Sens','Lots','Entrée','SL','P&L latent'],a.positions.map(x=>[pair(x.symbol),x.side,x.volume,x.entry,x.sl||'—',txAmount(x.profit,c)])));else pos.append(make('p','muted','Aucune position ouverte.'));
+ txn.append(pos);
+ const hist=make('section','tx-section');hist.append(make('h4','','Dernières exécutions · 30 jours'));
+ if(a.history===null)hist.append(make('p','off','Historique MT5 indisponible.'));
+ else if(!a.history.length)hist.append(make('p','muted','Aucune exécution sur les 30 derniers jours.'));
+ else hist.append(txTable(['Date Paris','Instrument','Sens','Type','Lots','Net'],a.history.map(x=>[txDate(x.time),pair(x.symbol),x.side,x.entry,x.volume,txAmount(x.net,c)])));
+ txn.append(hist,make('p','muted tx-note','Mis à jour '+txDate(a.updated)+' · 20 dernières exécutions max. Net = profit + commission + swap + frais de l’exécution. Hors opérations de solde. Horodatage MT5 brut. Aucun ordre.'));
+}
+async function refreshTransactions(){
+ if(txnBusy)return;txnBusy=true;
+ try{const a=await get('/api/desk/transactions');renderTransactions(a)}
+ catch(e){txn.replaceChildren(make('p','off','Transactions MT5 indisponibles : '+e.message))}
+ finally{txnBusy=false}
+}
+refreshTransactions();setInterval(refreshTransactions,30000);

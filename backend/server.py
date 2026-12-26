@@ -4,7 +4,7 @@ from urllib.parse import urlparse, parse_qs
 from pathlib import Path
 import os,json,re
 from quote_reader import quote
-from desk_reader import markets as desk_markets, account as desk_account, calculate as desk_calculate, calculate_eur, symbol_catalog
+from desk_reader import markets as desk_markets, account as desk_account, calculate as desk_calculate, calculate_eur, symbol_catalog, transactions
 from calendar_reader import snapshot as day_calendar
 from semantic_memory import search as memory_search
 from nexus_cycle import snapshot as nexus_snapshot, financial_snapshot, ollama_snapshot, start as nexus_start, configure_risk
@@ -40,7 +40,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(universe_scanner.snapshot())
         elif u.path=="/api/nexus":
             self.send_json(nexus_snapshot())
-        elif u.path in ("/api/desk/markets","/api/desk/account","/api/desk/calculate","/api/desk/calendar","/api/desk/calculate-eur","/api/desk/symbols"):
+        elif u.path in ("/api/desk/markets","/api/desk/account","/api/desk/calculate","/api/desk/calendar","/api/desk/calculate-eur","/api/desk/symbols","/api/desk/transactions"):
             q=parse_qs(u.query)
             try:
                 if u.path=="/api/desk/markets": result=desk_markets(q.get("symbols",["BTCUSD,EURUSD,XAUUSD,GBPUSD"])[0].split(","))
@@ -48,6 +48,7 @@ class Handler(SimpleHTTPRequestHandler):
                 elif u.path=="/api/desk/calculate": result=desk_calculate(q)
                 elif u.path=="/api/desk/calculate-eur": result=calculate_eur(q)
                 elif u.path=="/api/desk/symbols": result=symbol_catalog()
+                elif u.path=="/api/desk/transactions": result=transactions()
                 else: result=day_calendar()
             except Exception as e: result={"ok":False,"error":str(e)}
             body=json.dumps(result,allow_nan=False).encode()

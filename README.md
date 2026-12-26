@@ -37,3 +37,6 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 ## Matrice des signaux
 - Six analyses reliées au cycle M15 réel pour les quatre marchés suivis. La matrice suit la sélection du cockpit et conserve le dernier résultat reçu pendant un cycle suivant ou une panne (indiqué). Les instruments hors cycle et les données absentes sont explicitement signalés. Technique : 7 règles hors tendance et ATR; tendance EMA; calendrier partiel; FinBERT; ratio ATR; statut expérimental Quant. Aucun ordre ni probabilité de trading.
 - Tests : node --test test_signal_matrix.mjs et node test_signal_matrix_ui.mjs.
+
+## Transactions dans le cockpit
+- Positions et exécutions MT5 des 30 derniers jours (20 dernières lignes, uniquement achats/ventes), actualisation 30 s, lecture seule. La carte est sous les annonces; bouton Transactions retiré. Historique indisponible distinct d'un historique vide.

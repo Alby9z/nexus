@@ -72,6 +72,31 @@ def account():
                 additional_stop_loss=extra if not unknown else None,updated=time.time(),execution="locked")
         finally: mt5.shutdown()
 
+def transactions():
+    """Read-only positions and executed buy/sell deals, rolling 30 days, newest 20."""
+    from datetime import datetime, timedelta, timezone
+    end=datetime.now(timezone.utc); start=end-timedelta(days=30)
+    def val(x):
+        return float(x) if x is not None and math.isfinite(float(x)) else None
+    with lock:
+        try:
+            a=connect()
+            positions=mt5.positions_get()
+            if positions is None: raise RuntimeError("Positions MT5 indisponibles")
+            rows=[dict(symbol=x.symbol,side="LONG" if x.type==mt5.POSITION_TYPE_BUY else "SHORT",volume=val(x.volume),entry=val(x.price_open),sl=val(x.sl),tp=val(x.tp),profit=val(x.profit),time=int(x.time)) for x in positions]
+            deals=mt5.history_deals_get(start,end)
+            history=None; count=None
+            if deals is not None:
+                trade_deals=[x for x in deals if x.type in (mt5.DEAL_TYPE_BUY,mt5.DEAL_TYPE_SELL)]
+                count=len(trade_deals)
+                types={mt5.DEAL_ENTRY_IN:"ENTRÉE",mt5.DEAL_ENTRY_OUT:"SORTIE",mt5.DEAL_ENTRY_INOUT:"REVERSE",mt5.DEAL_ENTRY_OUT_BY:"SORTIE PAR"}
+                history=[]
+                for x in sorted(trade_deals,key=lambda x:(x.time_msc,x.ticket),reverse=True)[:20]:
+                    parts=[val(x.profit),val(x.commission),val(x.swap),val(x.fee)]
+                    history.append(dict(symbol=x.symbol,side="ACHAT" if x.type==mt5.DEAL_TYPE_BUY else "VENTE",entry=types.get(x.entry,"AUTRE"),volume=val(x.volume),price=val(x.price),time=int(x.time),net=sum(parts) if all(v is not None for v in parts) else None))
+            return dict(ok=True,currency=a.currency,demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO,positions=rows,history=history,history_count=count,days=30,limit=20,updated=time.time(),execution="locked")
+        finally: mt5.shutdown()
+
 def number(q,k,minimum=0,maximum=1e12,default=None):
     raw=q.get(k,[default])[0]
     try: v=float(raw)
