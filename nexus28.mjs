@@ -7,8 +7,8 @@ const pct=v=>Number.isFinite(v)?v.toLocaleString('fr-FR',{maximumFractionDigits:
 const cash=(v,c)=>Number.isFinite(v)?new Intl.NumberFormat('fr-FR',{style:'currency',currency:c||'USD'}).format(v):'—';
 const labels={ready:'Opérationnel',running:'En cours',waiting:'En attente',locked:'Ordres verrouillés',degraded:'Partiel',error:'Erreur',starting:'Initialisation',done:'Analyse terminée',not_validated:'Non validé',above_confirmed_floors:'Au-dessus des seuils saisis',breach:'Seuil atteint',incomplete:'Contrôle incomplet',unavailable:'Indisponible',stale:'Ancien',fresh:'Récent',clock_offset:'Horloge décalée'};
 const pretty=k=>labels[k]||k||'En attente';
-const sym=['BTCUSD','EURUSD','XAUUSD','GBPUSD'];
-let data=null,seen=null,busy=false,view=null,renderKey='',credentialLoaded=false;
+const sym=()=>Object.keys(data?.markets||{}).length?Object.keys(data.markets):['EURUSD','GBPJPY','GER40.cash','XAUEUR'];
+let data=null,seen=null,agentSeen=null,busy=false,view=null,renderKey='',credentialLoaded=false;
 const core=$('neural').closest('article');
 const panel=mk('section','qn-sync-panel');
 const title=mk('div','qn-sync-head');title.append(mk('strong','','CYCLE DES NOYAUX'),mk('span','state-badge','INITIALISATION'));panel.append(title);
@@ -46,6 +46,11 @@ function renderCore(){
  const recent=data.events||[];
  if(seen!==null)for(const e of recent.filter(x=>x.seq>seen&&Date.now()/1000-x.at<15))window.dispatchEvent(new CustomEvent('nexus:transfer',{detail:e}));
  if(recent.length)seen=Math.max(seen||0,...recent.map(x=>x.seq));else if(seen===null)seen=0;
+ const collective=data.collective;
+ if(collective?.status==='ready'){
+   if(agentSeen!==null)for(const route of collective.routes||[])if(route.seq>agentSeen&&Date.now()/1000-route.at<=45)window.dispatchEvent(new CustomEvent('nexus:agent-transfer',{detail:route}));
+   agentSeen=collective.last_seq;
+ }
 }
 function details(label,body){const d=mk('details','qn-sync-details');d.append(mk('summary','',label),body);return d}
 function marketCard(s,r){
@@ -57,7 +62,7 @@ function marketCard(s,r){
  else c.append(mk('p','muted','Synthèse Qwen3 en attente ou indisponible.'));
  const indicators=mk('div','qn-sync-strategies');
  for(const a of r.strategies||[]){const item=mk('div','qn-sync-strategy');const bt=r.backtest?.[a.id]?.validation;item.append(mk('span','',a.name),mk('strong',a.signal==='HAUSSIER'?'positive':a.signal==='BAISSIER'?'bid':'muted',a.signal),mk('small','muted',bt?.trades?pct(bt.win_rate)+' gagnants historiques · '+bt.trades+' tests':'Pas de test directionnel'));indicators.append(item)}
- c.append(details('8 stratégies · résultats historiques nets',indicators));
+ c.append(details('9 stratégies · résultats historiques nets',indicators));
  const macro=mk('div','');
  const m=r.macro||{},sent=m.sentiment||{};macro.append(mk('p','','FinBERT : '+pretty(m.finbert_status)+' · '+(sent.positive||0)+' positif(s), '+(sent.neutral||0)+' neutre(s), '+(sent.negative||0)+' négatif(s)'));
  macro.append(mk('p','muted','Titres ≤72 h · sentiment du texte, pas direction du marché.'));
@@ -69,23 +74,61 @@ function marketCard(s,r){
  const mry=r.memory||{};c.append(mk('small','muted','BGE-M3 : '+pretty(mry.status)+' · '+(mry.indexed||0)+' en mémoire · '+(mry.historical?.length||0)+' antérieur(s) retrouvé(s)'));
  return c;
 }
+function collectiveView(){
+ const block=mk('section','qn-collective');
+ block.append(mk('h2','','Mémoire collective & adaptation'));
+ const c=data?.collective;
+ if(!c){block.append(mk('p','muted','Attente du premier cycle collectif.'));return block}
+ const counts=mk('div','qn-sync-cores');
+ for(const [label,value] of [['Échanges enregistrés',c.total_messages],['Bougies évaluées',c.evaluated],['Recherches historiques',c.historical_runs]]){
+   const b=mk('div','qn-sync-core');b.append(mk('small','',label),mk('strong','',String(value??'—')));counts.append(b)
+ }
+ block.append(counts,mk('p','muted',(c.pending??0)+' observation(s) sans résultat · aucune bougie inventée · ordres verrouillés.'));
+ const grid=mk('div','qn-sync-grid');
+ const status={candidate_for_review:'Candidat à examiner',candidate_rejected:'Candidat rejeté',no_positive_training_candidate:'Aucun candidat positif',insufficient_history:'Historique insuffisant'};
+ for(const s of sym()){
+   const r=data?.markets?.[s],h=r?.historical_learning,o=r?.collective_memory?.observations||{};
+   const card=mk('article','qn-sync-market');
+   card.append(mk('h3','',fmt(s)),mk('strong','',status[h?.status]||'En attente'));
+   const total=Object.values(o).reduce((a,v)=>a+v.count,0),losses=Object.values(o).reduce((a,v)=>a+v.losses,0);
+   card.append(mk('p','muted',total+' signaux observés · '+losses+' non gagnants (hors backtest)'));
+   if(h?.comparison){
+     const rows=mk('div','qn-sync-strategies');
+     for(const [k,l] of [['train','Apprentissage'],['validation','Validation'],['holdout','Test final']]){
+       const z=h.comparison[k],row=mk('div','qn-sync-strategy');
+       row.append(mk('span','',l),mk('strong','',pct(z?.baseline?.net_pct)),mk('small','muted','Candidat : '+pct(z?.candidate?.net_pct)));rows.append(row)
+     }
+     card.append(mk('p','muted','Rendement net historique · référence / candidat'),rows,
+       mk('p','muted','Candidat : '+(Object.keys(h.candidate_weights||{}).join(', ')||'aucun')+' · '+h.opportunities+' opportunités · '+h.cost_bps+' pb de coûts hypothétiques'));
+     const detail=mk('div','qn-sync-strategies');
+     for(const [key,v] of Object.entries(h.training||{})){const item=mk('div','qn-sync-strategy');item.append(mk('span','',key),mk('strong',v.net_pct>=0?'positive':'bid',pct(v.net_pct)),mk('small','muted',v.wins+' gagnants / '+v.losses+' non gagnants'));detail.append(item)}
+     card.append(details('Erreurs par stratégie · apprentissage',detail))
+   }
+   grid.append(card)
+ }
+ block.append(grid,mk('p','muted','Comparaison de portefeuilles de stratégies à exposition fractionnée, pas une probabilité ni un ordre. Les poids opérationnels ne sont pas modifiés.'));
+ const journal=mk('div','qn-sync-history');
+ for(const e of c.recent||[]){const row=mk('div','qn-transfer-row');row.append(mk('b','',e.source+' → '+e.destination),mk('span','',fmt(e.symbol||'')+' · '+e.summary),mk('small','',when(e.at)));journal.append(row)}
+ block.append(details('Journal des échanges individuels',journal));
+ return block
+}
 function renderView(force=false){
  if(!view||!view.isConnected)return;
- const key=[data?.cycle_id,data?.stage,data?.updated,data?.status,data?.error,JSON.stringify(data?.risk?.limits)].join('|');
+ const key=[data?.cycle_id,data?.stage,data?.updated,data?.status,data?.collective?.last_seq,data?.error,JSON.stringify(data?.risk?.limits)].join('|');
  if(!force&&renderKey===key)return;renderKey=key;
  const open=[...view.querySelectorAll('details')].map(e=>e.open);
  const kind=view.dataset.kind;
  view.replaceChildren();
  if(kind==='agents'){
-   view.append(mk('h1','','Agents financiers · Qwen3'),mk('p','qn-lead','4 marchés · 8 stratégies · cycle commun de 180 secondes'));
+   view.append(mk('h1','','Agents financiers · Qwen3'),mk('p','qn-lead','4 marchés · 9 stratégies · cycle commun de 180 secondes'));
    const state=mk('div','qn-sync-head');state.append(mk('strong','','Qwen3 : '+pretty(data?.ai?.status)),mk('span','state-badge',pretty(data?.status)));
    view.append(state);
    if(data?.ai?.error)view.append(mk('p','off',data.ai.error));
-   const cards=mk('div','qn-sync-grid');for(const s of sym)cards.append(marketCard(s,data?.markets?.[s]));view.append(cards);
+   const cards=mk('div','qn-sync-grid');for(const s of sym())cards.append(marketCard(s,data?.markets?.[s]));view.append(cards);
    view.append(mk('p','muted','Les taux de réussite sont observés sur le bloc final du backtest, avec des coûts hypothétiques de 4 pb. Ils ne prédisent pas un gain futur. Aucun ordre exécuté.'));
  }else{
-   view.append(mk('h1','','Mémoire vectorielle · BGE-M3'),mk('p','qn-lead',(data?.stored_cycles??'—')+' cycles journalisés dans SQLite'));
-   const cards=mk('div','qn-sync-grid');for(const s of sym){const m=data?.markets?.[s]?.memory||{};const c=mk('article','qn-sync-market');c.append(mk('h3','',fmt(s)),mk('strong','',pretty(m.status)),mk('p','', (m.indexed||0)+' vecteur(s) · '+(m.dimensions||'—')+' dimensions'),mk('p','muted',m.current_indexed?'Cycle courant indexé':'Indexation non confirmée'));for(const x of m.historical||[])c.append(mk('p','muted','Antérieur : '+new Date(x.bar*1000).toLocaleString('fr-FR')+' · similarité '+x.score));if(m.error)c.append(mk('p','off',m.error));cards.append(c)}view.append(cards);
+   view.append(mk('h1','','Mémoire collective · BGE-M3'),mk('p','qn-lead',(data?.stored_cycles??'—')+' cycles journalisés dans SQLite'),collectiveView());
+   const cards=mk('div','qn-sync-grid');for(const s of sym()){const m=data?.markets?.[s]?.memory||{};const c=mk('article','qn-sync-market');c.append(mk('h3','',fmt(s)),mk('strong','',pretty(m.status)),mk('p','', (m.indexed||0)+' vecteur(s) · '+(m.dimensions||'—')+' dimensions'),mk('p','muted',m.current_indexed?'Cycle courant indexé':'Indexation non confirmée'));for(const x of m.historical||[])c.append(mk('p','muted','Antérieur : '+new Date(x.bar*1000).toLocaleString('fr-FR')+' · similarité '+x.score));if(m.error)c.append(mk('p','off',m.error));cards.append(c)}view.append(cards);
  }
  [...view.querySelectorAll('details')].forEach((e,i)=>e.open=open[i]||false);
 }
@@ -102,6 +145,8 @@ function connection(){
 window.nexusAgentDetail=(name)=>{
  const m=data?.markets?.[window.quantumMarkets?.active]||data?.markets?.EURUSD;
  if(!data)return 'Cycle Nexus en cours de chargement.';
+ const peer=(data.collective?.recent||[]).find(e=>e.source===name||e.destination===name);
+ if(peer)return name+' · '+fmt(peer.symbol||'')+' · '+peer.source+' → '+peer.destination+' · '+peer.summary+' · '+when(peer.at);
  if(name==='OLLAMA')return 'Qwen3 : '+pretty(data.ai?.status)+' · '+(Object.keys(data.ai?.results||{}).length)+' synthèse(s)';
  if(['OPENAI','CLAUDE','GROK'].includes(name))return name+' : non utilisé dans le cycle local.';
  if(['RISQUE','GUARDIAN','EXECUTION','AUDIT','CORE'].includes(name))return name+' · '+pretty(data.risk?.status)+' · ordres verrouillés · cycle '+(data.cycle_id||'').slice(0,8);

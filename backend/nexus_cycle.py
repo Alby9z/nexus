@@ -11,7 +11,7 @@ from calendar_reader import snapshot as calendar_snapshot
 from finbert_reader import sentiment
 from nexus_memory import process as memory_process, ollama
 from nexus_risk import check as risk_check, load_limits, save_limits
-SYMBOLS=("BTCUSD","EURUSD","XAUUSD","GBPUSD")
+SYMBOLS=("EURUSD","GBPJPY","GER40.cash","XAUEUR")
 MODEL="qwen3:30b-a3b"
 INTERVAL=180
 DB=Path(__file__).with_name("nexus_cycles.sqlite")
@@ -50,7 +50,7 @@ def market_analysis(symbol):
     c=[float(x["close"]) for x in b]
     returns=[math.log(y/x) for x,y in zip(c,c[1:])]
     rows=evaluate(b)
-    test=simulate(b,2,1,1)
+    test=simulate(b,2,1,1,advanced=True)
     bt={}
     for x in test["strategies"]:
         bt[x["id"]]={period:{k:v for k,v in x[period].items() if k!="curve"} for period in ("all","validation")}
@@ -63,10 +63,11 @@ def market_analysis(symbol):
         "mean_return":statistics.mean(returns),"bar_volatility":statistics.stdev(returns),"market_drawdown":dd}
     out=dict(ok=True,symbol=symbol,frame="M15",features=features,strategies=rows,backtest=bt,
              backtest_method="Chronologique; 4 pb de frais hypothétiques aller-retour; pas de SL/TP; recherche uniquement",
-             backtest_opportunities=test["opportunities"],time_basis="MT5 brut; décalage serveur non validé")
+             historical_learning=test.get("learning"),history_fingerprint=key,
+             quantitative=test.get("quantitative"),backtest_opportunities=test["opportunities"],time_basis="MT5 brut; décalage serveur non validé")
     cache[symbol]=(key,copy.deepcopy(out))
     return out
-def currencies(s): return ("EUR","USD") if s=="EURUSD" else ("GBP","USD") if s=="GBPUSD" else ("USD",)
+def currencies(s): return ("EUR",) if s=="GER40.cash" else ("EUR",) if s=="XAUEUR" else (s[:3],s[3:]) if len(s)==6 else ()
 def field(v): return v if isinstance(v,(int,float)) and math.isfinite(v) else None
 def macro_for(symbol,cal,fin,now):
     cc=currencies(symbol)
@@ -102,6 +103,8 @@ def model_context(rows,risk):
           "quote_state":r["quote_state"],"calendar":{"events_today":len(m["events"]),"missing_currencies":m["missing_currencies"]},
           "headline_sentiment":m["sentiment"],"finbert_status":m["finbert_status"],
           "memory":{"status":mem.get("status"),"past_matches":[{"bar":x["bar"],"similarity":x["score"],"evidence":x.get("evidence",{})} for x in mem.get("historical",[])]}}
+        research=r.get("historical_learning") or {}
+        result[s]["collective"]={"observations":r.get("collective_memory",{}).get("observations",{}), "historical_status":research.get("status"),"candidate_weights":research.get("candidate_weights",{})}
     return {"markets":result,"risk":{"status":risk["status"],"execution":"locked","position_count":risk["position_count"]}}
 def infer(context):
     global ai_cache
@@ -140,8 +143,13 @@ def cycle():
     try:
         account=mt5_account();limits=load_limits(account)
     except Exception as e: account={"ok":False,"error":str(e)};limits=None
+    from universe_scanner import consensus
+    packet={s:{"signals":r["strategies"],"features":r["features"],"macro":r["macro"],"quote_state":r["quote_state"]} for s,r in rows.items() if r.get("ok")}
+    emit(cid,"A","B","Analyse recue : "+str(len(packet))+" marches, "+str(sum(len(v["signals"]) for v in packet.values()))+" regles")
     risk=risk_check(account,quotes,limits)
-    emit(cid,"A","B",f"{sum(r['ok'] for r in rows.values())}/4 marchés transmis au contrôle du risque")
+    feedback={s:{"consensus":consensus(v["signals"]),"risk_status":risk["status"],"execution":"locked","quote_state":v["quote_state"]} for s,v in packet.items()}
+    for s,v in feedback.items(): rows[s]["decision_feedback"]=v
+    emit(cid,"B","A","Retour risque : "+risk["status"]+" | "+str(len(feedback))+" consensus transmis | ordres verrouilles")
     update(risk=risk,stage="MEMORY",cores={"A":"ready" if all(r["ok"] for r in rows.values()) else "degraded","B":"locked","C":"running"})
     records=[]
     for s,r in rows.items():
@@ -165,6 +173,9 @@ def cycle():
     indexed=sum(r.get("memory",{}).get("current_indexed",False) for r in rows.values())
     historical_count=sum(len(r.get("memory",{}).get("historical",[])) for r in rows.values())
     if indexed: emit(cid,"C","A",f"BGE-M3 : {indexed} vecteurs disponibles, {historical_count} antérieurs retrouvés")
+    from agent_learning import exchange
+    collective=exchange(cid,rows,risk,emit)
+    update(collective=collective)
     context=model_context(rows,risk)
     emit(cid,"A","C",f"{len(context['markets'])}/4 marchés, règles et contexte macro transmis à Qwen3")
     emit(cid,"B","C","Contrôle déterministe transmis : "+risk["status"]+" · ordres verrouillés")
@@ -185,7 +196,7 @@ def cycle():
     done=time.time()
     complete=all(r.get("ok") for r in rows.values()) and ai["status"]=="done" and indexed==4 and fin.get("status")=="ready"
     result=dict(ok=True,status="ready" if complete else "degraded",cycle_id=cid,started=started,updated=done,next_check=max(started+INTERVAL,done),
-        interval_seconds=INTERVAL,execution="locked",stage="WAITING",markets=rows,risk=risk,ai=ai,
+        interval_seconds=INTERVAL,execution="locked",stage="WAITING",markets=rows,risk=risk,ai=ai,collective=collective,
         cores={"A":"ready" if all(r["ok"] for r in rows.values()) else "degraded","B":"locked","C":"ready" if ai["status"]=="done" and indexed==4 else "degraded"})
     result["events"]=snapshot()["events"]
     with closing(sqlite3.connect(DB,timeout=10)) as c, c:
@@ -202,6 +213,8 @@ def loop():
         wake.clear()
 def start():
     db_init()
+    from agent_learning import summary as collective_summary
+    update(collective=collective_summary())
     threading.Thread(target=loop,daemon=True,name="nexus-orchestrator").start()
 def configure_risk(daily,total):
     a=mt5_account()

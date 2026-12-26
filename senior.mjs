@@ -42,11 +42,11 @@ function renderCalendar(){
  if(!calendar){events.append(make('p','off','Calendrier indisponible ou en chargement.'));return}
  text('calendar-date',calendar.date);
  const records=calendar.events.filter(e=>currencies.includes(e.currency));
- for(const r of records){
+ for(const r of records.sort((a,b)=>a.time-b.time)){
    const item=make('div','event-row'),when=make('div','event-time',localTime(r.time));when.append(make('small','',r.currency));
    const desc=make('div','event-desc');desc.append(make('small','',r.source+' · '+(r.kind==='scheduled'?'PROGRAMMÉ':'PUBLIÉ')));
    const link=make('a','',r.title);try{const u=new URL(r.url);if(u.protocol==='https:'){link.href=u.href;link.target='_blank';link.rel='noopener noreferrer'}}catch{}
-   desc.append(link);item.append(when,desc);events.append(item)
+   desc.append(link);const t=r.title.toLowerCase();const impact=/interest rate|fomc|nonfarm|employment situation|consumer price|\bcpi\b|\bgdp\b|monetary policy|payroll/.test(t)?'high':/retail sales|producer price|\bpmi\b|jobless|industrial production|personal income|trade balance/.test(t)?'medium':/auction|weekly petroleum|consumer credit/.test(t)?'low':'unknown';const folder=make('span','macro-folder '+impact,'');folder.title=({high:'Impact fort estime',medium:'Impact moyen estime',low:'Impact faible estime',unknown:'Impact non classe'})[impact];folder.setAttribute('aria-label',folder.title);item.append(when,folder,desc);events.append(item)
  }
  const selected=Object.entries(calendar.sources).filter(([_,v])=>currencies.includes(v.currency));
  if(!records.length)events.append(make('p','notice','Aucune annonce détectée aujourd’hui dans les sources accessibles pour '+pair(s)+'.'));
@@ -60,6 +60,34 @@ const calc=$('calculator');
 calc.innerHTML='<form id="calc-form" class="eur-calc"><div class="eur-currency"><span>Devise de calcul</span><strong>🇪🇺 &nbsp; EUR · Euro</strong></div><div class="eur-fields"><label>Symbole / Instrument<select id="calc-symbol" required></select></label><label>Perte maximale (€)<input id="calc-budget" type="text" inputmode="decimal" placeholder="Montant en euros" autocomplete="off" required></label><label>Prix d’entrée<input id="calc-entry" type="text" inputmode="decimal" placeholder="Prix d’entrée" autocomplete="off" required></label><label>Prix du stop loss<input id="calc-sl" type="text" inputmode="decimal" placeholder="Prix du stop loss" autocomplete="off" required></label></div><button id="calc-submit" type="submit" class="eur-submit">Calculer</button><div id="calc-result" class="eur-result" role="status" aria-live="polite" hidden></div></form>';
 const calcSelect=$('calc-symbol');addSymbols(calcSelect);calcSelect.value=desk.active||'EURUSD';
 let calcRevision=0,loadedCatalog=false,catalogBusy=false;
+const core=document.querySelector('article.core');
+const quoteBox=make('div','core-quote-strip');
+quoteBox.innerHTML='<button type="button" id="calc-sell">SELL / BID <strong id="calc-bid">--</strong></button><small id="calc-quote-status">MT5</small><button type="button" id="calc-buy">BUY / ASK <strong id="calc-ask">--</strong></button>';
+core.querySelector('h3').after(quoteBox);
+let quoteRevision=0,quoteBusy=false,quoteSide='buy',currentQuote=null;
+const entryField=$('calc-entry');
+entryField.readOnly=true;
+function useQuote(){if(!currentQuote||currentQuote.symbol!==calcSelect.value)return;const q=currentQuote.data;const stop=Number($('calc-sl').value.replace(',','.'));const bid=stop>q.ask||(stop>q.bid&&quoteSide==='sell');const next=(stop>0?bid? q.bid:q.ask:quoteSide==='sell'?q.bid:q.ask).toFixed(q.digits);if(entryField.value!==next){entryField.value=next;resetCalc()}entryField.title=(Date.now()/1000-q.time>120||Date.now()/1000-q.time< -5?'Dernier tick MT5, non temps reel':'Dernier tick MT5');}
+$('calc-sl').addEventListener('input',useQuote);
+$('calc-buy').onclick=()=>{quoteSide='buy';useQuote()};
+$('calc-sell').onclick=()=>{quoteSide='sell';useQuote()};
+async function refreshCalcQuote(force=false){
+ if(quoteBusy&&!force)return;
+ const rev=++quoteRevision,symbol=calcSelect.value;quoteBusy=true;
+ try{const q=await get('/api/quote',{symbol});if(rev!==quoteRevision||symbol!==calcSelect.value)return;
+ if(!q.ok||!Number.isFinite(q.bid)||!Number.isFinite(q.ask)||!Number.isFinite(q.time))throw Error('Cotation indisponible');
+ currentQuote={symbol,data:q};$('calc-bid').textContent=q.bid.toFixed(q.digits);$('calc-ask').textContent=q.ask.toFixed(q.digits);
+ const age=Date.now()/1000-q.time;const recent=age>=-5&&age<=120;
+ $('calc-quote-status').textContent=symbol+' | '+(recent?'MT5':'Dernier tick');
+ $('calc-quote-status').title=new Date(q.time*1000).toISOString();
+ $('calc-buy').disabled=$('calc-sell').disabled=false;
+ useQuote();
+ }catch(e){if(rev===quoteRevision){currentQuote=null;entryField.value='';resetCalc();$('calc-bid').textContent='--';$('calc-ask').textContent='--';$('calc-quote-status').textContent='MT5 indisponible';$('calc-buy').disabled=$('calc-sell').disabled=true}}
+ finally{if(rev===quoteRevision)quoteBusy=false}
+}
+calcSelect.addEventListener('change',()=>{currentQuote=null;entryField.value='';$('calc-bid').textContent='--';$('calc-ask').textContent='--';refreshCalcQuote(true)});
+setInterval(refreshCalcQuote,5000);
+refreshCalcQuote();
 async function loadCalcSymbols(){
  if(loadedCatalog||catalogBusy)return;catalogBusy=true;
  try{

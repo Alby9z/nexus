@@ -37,6 +37,14 @@ def evaluate(b, detailed=True):
     add("Volatility Engine",0,"ATR regime only; no directional signal",dict(atr14=atr,ratio=atr/base if base else 0))
     add("SMC",bos,"Confirmed swing break (BOS prototype)",dict(swing_high=swingsH[-1] if swingsH else None,swing_low=swingsL[-1] if swingsL else None,bos=bos))
     add("ICT",sweep,"Liquidity sweep of previous 20 bars; FVG separately detected",dict(sweep=sweep,fvg=fvg,previous_high=hi,previous_low=lo))
+    def midpoint(n,shift=0):
+        end=len(c)-shift
+        return (max(h[end-n:end])+min(l[end-n:end]))/2
+    tenkan,kijun=midpoint(9),midpoint(26)
+    span_a=(midpoint(9,26)+midpoint(26,26))/2
+    span_b=midpoint(52,26)
+    direction=1 if p>max(span_a,span_b) and tenkan>kijun and p>h[-27] else -1 if p<min(span_a,span_b) and tenkan<kijun and p<l[-27] else 0
+    add("Ichimoku Kinko Hyo",direction,"Cloud 9/26/52 shifted 26; Tenkan/Kijun and Chikou confirmation",dict(tenkan=tenkan,kijun=kijun,span_a=span_a,span_b=span_b,chikou=p,forward_a=(tenkan+kijun)/2,forward_b=midpoint(52)))
     if not detailed: return rows
     advanced=detect(b)
     for key in ('structure','order_blocks','breaker_blocks','premium_discount','range_low','range_high'): rows[6]['metrics'][key]=advanced[key]

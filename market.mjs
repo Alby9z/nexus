@@ -8,8 +8,9 @@ const cards=[];
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
 function makeOptions(select){for(const s of forex)select.add(new Option(pair(s),s))}
 const request=async url=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(25000)});const d=await r.json();if(!d.ok)throw Error(d.error||'Données indisponibles');return d};
-root.replaceChildren();
-for(const initial of ['BTCUSD','EURUSD','XAUUSD','GBPUSD']){
+const catalog=await request("/api/desk/symbols").catch(()=>null); if(catalog?.symbols) forex.splice(0,forex.length,...catalog.symbols.map(x=>x.symbol));
+const radarForex=(catalog?.symbols||[]).filter(x=>/^(Forex|Exotics)$/i.test(x.group)).map(x=>x.symbol); const radarSymbols=()=>[...new Set(cards.map(c=>c.symbol.value).concat(desk.active,radarForex))]; root.replaceChildren();
+for(const initial of ['EURUSD','GBPJPY','GER40.cash','XAUEUR']){
  const panel=el('article','chart market-card');root.append(panel);
  const top=el('div','market-top');panel.append(top);
  const instrument=el('button','instrument',pair(initial));instrument.title='Sélectionner cette paire pour les annonces et les calculatrices';top.append(instrument);
@@ -18,7 +19,7 @@ for(const initial of ['BTCUSD','EURUSD','XAUUSD','GBPUSD']){
  const bidAsk=el('div','bid-ask');panel.append(bidAsk);
  const bid=el('span','bid','BID —'),ask=el('span','ask','ASK —'),spread=el('span','muted','Spread —');bidAsk.append(bid,ask,spread);
  const controls=el('div','market-controls');panel.append(controls);const symbol=el('select');symbol.setAttribute('aria-label','Instrument');makeOptions(symbol);symbol.value=initial;controls.append(symbol);
- const tf=el('select');tf.setAttribute('aria-label','Temporalité');for(const f of frames)tf.add(new Option(f,f));tf.value='H1';controls.append(tf);
+ const tf=el('select');tf.setAttribute('aria-label','Temporalité');for(const f of frames)tf.add(new Option(f,f));tf.value='M15';controls.append(tf);
 
  const host=el('div','chart-host');panel.append(host);
  const status=el('div','market-status','Connexion MT5...');panel.append(status);
@@ -46,27 +47,27 @@ for(const initial of ['BTCUSD','EURUSD','XAUUSD','GBPUSD']){
    spread.textContent='Spread '+q.spread.toFixed(2)+' '+q.unit_label;
    badge.textContent=fresh?'TICK RÉCENT':age < -5?'HEURE COURTIER DÉCALÉE':'DERNIER TICK';badge.className='state-badge '+(fresh?'good':'warn');badge.title=new Date(q.time*1000).toLocaleString('fr-FR')+' · '+(q.demo?'Compte démo':'Compte connecté')+' · '+(fresh?'moins de 2 min':'ancien ou horloge incohérente');
  }
- instrument.onclick=()=>desk.select(symbol.value);
- symbol.onchange=()=>{revision++;delete desk.marketStats[symbol.value];series.setData([]);volume.setData([]);status.textContent='Chargement…';desk.select(symbol.value);render();load();pollQuotes()};
- tf.onchange=()=>{revision++;series.setData([]);volume.setData([]);load()};
+ const activate=()=>{desk.activeFrame=tf.value;desk.select(symbol.value)}; instrument.onclick=activate; chart.subscribeClick(activate);
+ symbol.onchange=()=>{revision++;delete desk.marketStats[symbol.value];series.setData([]);volume.setData([]);status.textContent='Chargement…';activate();render();load();pollQuotes()};
+ tf.onchange=()=>{revision++;series.setData([]);volume.setData([]);activate();load()};
  cards.push({symbol,render,load});load();setInterval(()=>{if(!root.closest('[hidden]'))load()},20000);
 }
 function renderRadar(){
- const radar=document.getElementById('markets');if(!radar)return;radar.replaceChildren();
- for(const s of new Set(cards.map(c=>c.symbol.value).concat(desk.active))){
+ const radar=document.getElementById('markets');if(!radar)return;const scroll=radar.scrollTop;radar.classList.add("radar-scroll");radar.replaceChildren();
+ for(const s of radarSymbols()){
    const q=desk.quotes[s],button=el('button','radar-row'+(desk.active===s?' selected':''));
    const left=el('span'),right=el('span','radar-value');left.append(el('strong','',pair(s)),el('small','',q?.ok?'Spread '+q.spread.toFixed(2)+' '+q.unit_label:'Flux indisponible'));
    if(q?.ok){const age=Date.now()/1000-q.time;right.append(el('strong','',q.bid.toFixed(q.digits)),el('small',age>=-5&&age<=120?'positive':'off',age>=-5&&age<=120?'Tick récent':age < -5?'Horloge décalée':'Ancien · '+new Date(q.time*1000).toLocaleDateString('fr-FR')))}
    else right.append(el('strong','','—'),el('small','off','Indisponible'));
    const stats=desk.marketStats[s];if(stats)left.append(el('small',stats.change>=0?'positive':'bid',(stats.change>=0?'+':'')+stats.change.toFixed(2)+' % · 24 bougies '+stats.frame));button.append(left,right);button.onclick=()=>desk.select(s);radar.append(button)
  }
- cards.forEach(c=>c.render())
+ radar.scrollTop=scroll;cards.forEach(c=>c.render())
 }
 let quoteBusy=false,quoteAgain=false;
 async function pollQuotes(){
  if(quoteBusy){quoteAgain=true;return}quoteBusy=true;
- const symbols=[...new Set(cards.map(c=>c.symbol.value).concat(desk.active))];
- try{const d=await request('/api/desk/markets?symbols='+encodeURIComponent(symbols.join(',')));desk.quotes=d.quotes}
+ const symbols=[...radarSymbols()];
+ try{const quotes={};for(let i=0;i<symbols.length;i+=12){const d=await request('/api/desk/markets?symbols='+encodeURIComponent(symbols.slice(i,i+12).join(',')));Object.assign(quotes,d.quotes)}desk.quotes=quotes}
  catch(e){desk.quotes=Object.fromEntries(symbols.map(s=>[s,{ok:false,error:e.message}]))}
  finally{quoteBusy=false;renderRadar();document.dispatchEvent(new CustomEvent('qn-quotes'));if(quoteAgain){quoteAgain=false;pollQuotes()}}
 }
@@ -84,6 +85,8 @@ for(const r of [145,137,110,95,65])add(q('.hs-rings'),'circle',{cx:170,cy:155,r,
 for(let i=0;i<72;i++){const a=i*Math.PI/36,r=i%6===0?153:145;add(q('.hs-ticks'),'line',{x1:170+139*Math.cos(a),y1:155+139*Math.sin(a),x2:170+r*Math.cos(a),y2:155+r*Math.sin(a),stroke:'#55dcff','stroke-opacity':i%6===0?.9:.3})}
 for(const s of window.quantumMarkets.symbols)q(".hs-symbol").add(new Option(s,s)); q(".hs-symbol").value=window.quantumMarkets.active; q(".hs-symbol").onchange=()=>window.quantumMarkets.select(q(".hs-symbol").value); q(".hs-frame").onchange=update; let revision=0,last='';
 function offline(msg){card.style.color='#819db5';q('.hs-state').textContent='INDISPONIBLE';q('.hs-percent').textContent='—';q('.hs-counts').textContent='—';q('.hs-needle').style.opacity='0';q('.hs-status').textContent=msg}
-async function update(){const s=window.quantumMarkets?.active||'EURUSD',id=++revision,f=q('.hs-frame').value; if(!Array.from(q('.hs-symbol').options).some(o=>o.value===s))q('.hs-symbol').add(new Option(s,s));q('.hs-symbol').value=s;q('.hs-pair').textContent=s.length===6?s.slice(0,3)+'/'+s.slice(3):s;offline('Analyse '+f+' en cours');try{const res=await fetch('/api/strategies?symbol='+encodeURIComponent(s)+'&frame='+encodeURIComponent(f),{cache:'no-store',signal:AbortSignal.timeout(20000)});const d=await res.json();if(id!==revision)return;const rows=d.strategies||d.results;if(!res.ok||!d.ok||!Array.isArray(rows))throw Error('Analyse indisponible');const a=rows.filter(x=>x.id!=='Q06');if(a.length!==7)throw Error('Signaux incomplets');const buy=a.filter(x=>x.signal==='HAUSSIER').length,sell=a.filter(x=>x.signal==='BAISSIER').length,neutral=7-buy-sell;const direction=buy>=4?'BUY':sell>=4?'SELL':'NEUTRE';const n=direction==='BUY'?buy:direction==='SELL'?sell:neutral;card.style.color=direction==='BUY'?'#22ffab':direction==='SELL'?'#ff4268':'#ffc65b';q('.hs-state').textContent=direction;q('.hs-percent').textContent=direction==='NEUTRE'?'Pas de majorite':(n/7*100).toFixed(1)+' %';q('.hs-counts').textContent='SELL '+sell+'  |  NEUTRE '+neutral+'  |  BUY '+buy;q('.hs-needle').style.opacity='1';q('.hs-needle').style.transform='rotate('+((buy-sell)/7*70)+'deg)';q('.hs-status').textContent='Historique MT5 '+f+' · consensus, pas une probabilite';const key=s+JSON.stringify(a.map(x=>x.signal));if(key!==last){last=key;card.classList.remove('hs-flash');requestAnimationFrame(()=>card.classList.add('hs-flash'))}}catch(e){if(id===revision)offline('MT5 / analyse indisponible')}}
-document.addEventListener('qn-pair',update);setInterval(update,180000);update();
+async function update(){const s=window.quantumMarkets?.active||'EURUSD',id=++revision,f=q('.hs-frame').value; if(!Array.from(q('.hs-symbol').options).some(o=>o.value===s))q('.hs-symbol').add(new Option(s,s));q('.hs-symbol').value=s;q('.hs-pair').textContent=s.length===6?s.slice(0,3)+'/'+s.slice(3):s;offline('Analyse '+f+' en cours');try{const res=await fetch('/api/strategies?symbol='+encodeURIComponent(s)+'&frame='+encodeURIComponent(f),{cache:'no-store',signal:AbortSignal.timeout(20000)});const d=await res.json();if(id!==revision)return;const rows=d.strategies||d.results;if(!res.ok||!d.ok||!Array.isArray(rows))throw Error('Analyse indisponible');const a=rows.filter(x=>x.id!=='Q06');if(a.length!==8)throw Error('Signaux incomplets');const buy=a.filter(x=>x.signal==='HAUSSIER').length,sell=a.filter(x=>x.signal==='BAISSIER').length,neutral=8-buy-sell;const weights={Q01:1,Q02:1,Q03:1,Q04:1,Q05:1,Q07:1.5,Q08:1.5,Q09:1};if(new Set(a.map(x=>x.id)).size!==8||a.some(x=>!weights[x.id]||!['HAUSSIER','BAISSIER','NEUTRE'].includes(x.signal)))throw Error('Signaux invalides');const score=a.reduce((sum,x)=>sum+weights[x.id]*(x.signal==='HAUSSIER'?1:x.signal==='BAISSIER'?-1:0),0)/9;const direction=score>=.5?'BUY':score<=-.5?'SELL':'NEUTRE';card.style.color=direction==='BUY'?'#22ffab':direction==='SELL'?'#ff4268':'#ffc65b';q('.hs-state').textContent=direction;q('.hs-percent').textContent=(score>=0?'+':'')+(score*100).toFixed(1)+' % score';q('.hs-counts').textContent='SELL '+sell+'  |  NEUTRE '+neutral+'  |  BUY '+buy;q('.hs-needle').style.opacity='1';q('.hs-needle').style.transform='rotate('+(score*70)+'deg)';q('.hs-status').textContent='Historique MT5 '+f+' | '+new Date(d.last_bar*1000).toLocaleString('fr-FR')+' | score heuristique, pas une probabilite';const key=s+JSON.stringify(a.map(x=>x.signal));if(key!==last){last=key;card.classList.remove('hs-flash');requestAnimationFrame(()=>card.classList.add('hs-flash'))}}catch(e){if(id===revision)offline('MT5 / analyse indisponible')}}
+document.addEventListener('qn-pair',()=>{if(desk.activeFrame)q('.hs-frame').value=desk.activeFrame;update()});setInterval(update,180000);update();
 })();
+
+;(()=>{const scanner=document.getElementById('holo-scanner');if(!scanner)return;const host=scanner.parentElement;const connection=[...host.children].find(e=>e!==scanner&&e.querySelector('h2,h3,h4')?.textContent.trim().toUpperCase()==='CONNEXIONS');if(connection)host.insertBefore(scanner,connection)})();

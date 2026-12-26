@@ -38,9 +38,9 @@ class MemoryTest(unittest.TestCase):
     def test_scoped_retrieval(self):
         v=[1.]*1024
         def rec(symbol,bar):
-            return dict(key=f"nexus:{symbol}:H1:{bar}",symbol=symbol,last_bar=bar,query="test",text='{"features":{"close":1.1},"signals":{"Q01":"NEUTRE"}}')
+            return dict(key=f"nexus:{symbol}:M15:{bar}",symbol=symbol,last_bar=bar,query="test",text='{"features":{"close":1.1},"signals":{"Q01":"NEUTRE"}}')
         with tempfile.TemporaryDirectory() as t,patch.object(m,"DB",Path(t)/"memory.sqlite"),patch.object(m,"embeddings",side_effect=lambda xs:[v]*len(xs)):
-            m.process([rec("EURUSD",1),rec("BTCUSD",1)])
+            m.process([rec("EURUSD",1),rec("BTCUSD",1),dict(rec("EURUSD",1),key="nexus:EURUSD:H1:1")])
             result=m.process([rec("EURUSD",2)])["EURUSD"]
             self.assertEqual(result["dimensions"],1024);self.assertEqual(result["indexed"],2);self.assertTrue(result["current_indexed"]);self.assertEqual(len(result["historical"]),1)
             self.assertEqual(result["historical"][0]["evidence"]["signals"]["Q01"],"NEUTRE")

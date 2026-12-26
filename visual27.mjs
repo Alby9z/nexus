@@ -47,6 +47,7 @@ Q04:{title:'Bandes de Bollinger',family:'Retour à la moyenne',short:'Repère un
 Q05:{title:'Cassure Donchian',family:'Breakout',short:'Repère la sortie du canal des 20 bougies précédentes.',rule:'Clôture au-dessus du plus haut précédent ou sous le plus bas.',legend:['Plus haut 20','Plus bas 20'],keys:['high','low'],kind:'price'},
 Q06:{title:'Régime de volatilité',family:'Filtre de risque',short:'Compare l’amplitude récente au régime de référence.',rule:'ATR 14 / amplitude vraie moyenne 50. Aucun signal directionnel.',legend:['Ratio ATR','Référence 1'],keys:['ratio'],kind:'vol'},
 Q07:{title:'SMC • Structure',family:'Smart Money',short:'Observe une cassure de structure confirmée.',rule:'Prototype BOS sur pivots confirmés. Les blocs et CHoCH/MSS sont descriptifs.',legend:['Pivot haut','Pivot bas'],keys:['swing_high','swing_low'],kind:'price'},
+Q09:{title:'Ichimoku Kinko Hyo',family:'Tendance',short:'Prix et nuage Kumo',rule:'9/26/52, decalage 26, confirmation Tenkan/Kijun et Chikou.',legend:['Senkou A','Senkou B'],keys:['span_a','span_b'],kind:'price'},
 Q08:{title:'ICT • Liquidité',family:'Liquidité',short:'Recherche un balayage des niveaux de liquidité.',rule:'Balayage du plus haut/bas des 20 bougies précédentes ; FVG détecté séparément.',legend:['Liquidité haute','Liquidité basse'],keys:['previous_high','previous_low'],kind:'price'}
 };
 const palette=['#66c9ff','#f3c970','#bca2ff'];
@@ -69,6 +70,7 @@ function graph(points,def,id){
  function line(values,color,dash=[]){x.strokeStyle=color;x.lineWidth=2.7;x.setLineDash(dash);x.beginPath();let started=false;for(let i=0;i<n;i++){const v=values[i];if(!Number.isFinite(v)){started=false;continue}if(started)x.lineTo(xx(i),yy(v));else{x.moveTo(xx(i),yy(v));started=true}}x.stroke();x.setLineDash([])}
  function horizontal(v,color){line(Array(n).fill(v),color,[7,5])}
  if(def.kind==='price'){
+  if(id==='Q09'){for(let i=1;i<n;i++){const a=vals[0][i-1],b=vals[1][i-1],c=vals[0][i],d=vals[1][i];if(![a,b,c,d].every(Number.isFinite))continue;x.fillStyle=(a+b*0+c>=b+d)?'#38dca544':'#f0647844';x.beginPath();x.moveTo(xx(i-1),yy(a));x.lineTo(xx(i),yy(c));x.lineTo(xx(i),yy(d));x.lineTo(xx(i-1),yy(b));x.closePath();x.fill()}}
   const cw=Math.max(2,(W-L-R)/n*.52);
   points.forEach((p,i)=>{const color=p.close>=p.open?'#60dca4':'#e98ba1';x.strokeStyle=color;x.fillStyle=color;x.lineWidth=1.6;x.beginPath();x.moveTo(xx(i),yy(p.high));x.lineTo(xx(i),yy(p.low));x.stroke();x.fillRect(xx(i)-cw/2,Math.min(yy(p.open),yy(p.close)),cw,Math.max(1.7,Math.abs(yy(p.open)-yy(p.close))))});
   vals.forEach((v,i)=>line(v,palette[i]));
@@ -114,18 +116,18 @@ function pageShell(title,subtitle){
  const shell=make('section','qn-research');shell.append(make('h1','',title),make('p','qn-lead',subtitle));$('page').replaceChildren(shell);return shell
 }
 function showStrategies(){
- const shell=pageShell('Les 8 stratégies','Un graphique par méthode. Clique sur « Comment ça marche ? » pour la règle exacte.');
+ const shell=pageShell('Les 9 stratégies','Un graphique par méthode. Clique sur « Comment ça marche ? » pour la règle exacte.');
  const {s,f}=marketControls(),bar=make('div','qn-controls'),go=make('button','qn-primary','Analyser');bar.append(field('Instrument',s),field('Unité de temps',f),go);shell.append(bar);
  const status=make('p','qn-status','Chargement…'),overview=make('div','qn-overview'),grid=make('div','qn-strategy-grid');shell.append(status,overview,grid);
- async function load(){pending?.abort();const ctrl=new AbortController();pending=ctrl;go.disabled=true;overview.replaceChildren();grid.replaceChildren();status.textContent='Lecture des bougies MT5 et calcul des 8 stratégies…';try{
+ async function load(){pending?.abort();const ctrl=new AbortController();pending=ctrl;go.disabled=true;status.textContent='Lecture des bougies MT5 et calcul des 9 stratégies…';try{
  const d=await request('/api/strategies',{symbol:s.value,frame:f.value},ctrl.signal);if(!shell.isConnected||ctrl.signal.aborted)return;
  status.textContent=instrument(d.symbol)+' · '+d.frame+' · '+d.closed_bars+' bougies clôturées · dernière : '+time(d.last_bar)+' (horodatage MT5 brut)';
- const counts=[['↑ Haussier','up',d.strategies.filter(r=>r.signal==='HAUSSIER').length],['↓ Baissier','down',d.strategies.filter(r=>r.signal==='BAISSIER').length],['— Neutre','neutral',d.strategies.filter(r=>r.signal==='NEUTRE'&&r.id!=='Q06').length],['Filtre','filter',1]];
+ overview.replaceChildren();grid.replaceChildren(); const counts=[['↑ Haussier','up',d.strategies.filter(r=>r.signal==='HAUSSIER').length],['↓ Baissier','down',d.strategies.filter(r=>r.signal==='BAISSIER').length],['— Neutre','neutral',d.strategies.filter(r=>r.signal==='NEUTRE'&&r.id!=='Q06').length],['Filtre','filter',1]];
  for(const [label,cls,n] of counts){const box=make('div','qn-count '+cls);box.append(make('strong','',String(n)),make('span','',label));overview.append(box)}
  for(const row of d.strategies)grid.append(strategyCard(row,d.visual));
- status.append(make('span','qn-subtle',' · Signaux historiques expérimentaux, pas des ordres.'));
+ const age=Date.now()/1000-d.last_bar; status.append(make("span","qn-subtle"," | Actualise "+new Date().toLocaleTimeString("fr-FR")+" | "+(age< -5?"Horloge MT5 a verifier":age>({M1:60,M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400}[d.frame]||900)*2?"Historique ancien / session non verifiee":"Bougie recente"))); status.append(make('span','qn-subtle',' · Signaux historiques expérimentaux, pas des ordres.'));
  }catch(e){if(!ctrl.signal.aborted&&shell.isConnected)status.textContent='Analyse indisponible : '+e.message}finally{if(!ctrl.signal.aborted)go.disabled=false}}
- go.onclick=load;s.onchange=f.onchange=load;load()
+ go.onclick=load;s.onchange=f.onchange=load;const timer=setInterval(()=>{if(!shell.isConnected){clearInterval(timer);return}if(!go.disabled&&!shell.closest("[hidden]"))load()},180000);load()
 }
 function capitalGraph(values){
  const c=make('canvas','qn-equity-chart');c.width=640;c.height=172;c.setAttribute('role','img');c.setAttribute('aria-label','Courbe du capital simulé indexé');const x=c.getContext('2d'),w=640,h=172,L=12,R=68,T=10,B=16;
@@ -146,12 +148,12 @@ function resultCard(row,period){
 }
 function numberInput(v){const e=make('input');e.type='number';e.min='0';e.max='1000';e.step='0.1';e.value=String(v);e.required=true;return e}
 function showBacktest(){
- const shell=pageShell('Backtest des 8 stratégies','Teste les mêmes règles sur l’historique MT5, sans ordre réel.');
+ const shell=pageShell('Backtest des 9 stratégies','Teste les mêmes règles sur l’historique MT5, sans ordre réel.');
  const ctrl=make('form','qn-controls'),{s,f}=marketControls(),count=optionSelect([['500','500 bougies'],['1000','1 000 bougies'],['2000','2 000 bougies']],'500'),spread=numberInput(2),commission=numberInput(1),slippage=numberInput(1),go=make('button','qn-primary','Lancer le backtest');go.type='submit';
  ctrl.append(field('Instrument',s),field('Unité',f),field('Historique',count),field('Spread (pb)',spread),field('Commission (pb)',commission),field('Glissement (pb)',slippage),go);shell.append(ctrl,make('p','qn-subtle','Hypothèses modifiables, non mesurées chez le courtier : 1 pb = 0,01 % de coût aller-retour.'));
  const status=make('p','qn-status','Prêt'),switcher=make('div','qn-period-tabs'),grid=make('div','qn-strategy-grid');shell.append(status,switcher,grid);
  let data=null,period='all';
- function render(){if(!data)return;grid.replaceChildren(...data.strategies.map(x=>resultCard(x,period)));[...switcher.children].forEach(b=>b.classList.toggle('active',b.dataset.period===period))}
+ function render(){if(!data)return;grid.replaceChildren(...data.strategies.map(x=>resultCard(x,period)));const w=data.walk_forward;if(w){const c=make("article","qn-strategy-card");c.append(make("h2","","Walk-Forward | Hors echantillon"),make("p","",w.folds.length+" cycles | "+w.train+" observations entrainement / "+w.test+" test"),make("p","","Trades : "+w.aggregate.trades+" | Rendement net : "+(w.aggregate.net_return?.toFixed(2)??"N/A")+" % | Drawdown : "+(w.aggregate.max_drawdown?.toFixed(2)??"N/A")+" %"),make("p","","Recherche historique, pas une garantie de rentabilite"));for(const f of w.folds)c.append(make("p","", "Test "+f.test_start+"-"+f.test_end+" | "+(f.selected||"Neutre")+" | "+(f.metrics.net_return?.toFixed(2)??"N/A")+" %"));grid.prepend(c)}[...switcher.children].forEach(b=>b.classList.toggle('active',b.dataset.period===period))}
  for(const [key,label] of [['all','Tout l’historique'],['first_block','70 % initial'],['validation','30 % final']]){const b=make('button','',label);b.dataset.period=key;b.onclick=()=>{period=key;render()};switcher.append(b)}switcher.hidden=true;
  const expl=make('details','qn-details qn-method');expl.append(make('summary','','Méthode et limites'),make('p','','300 bougies d’amorçage. Signal sur clôture, entrée à l’ouverture suivante, sortie à sa clôture. Capital indexé à 100, sans levier, sans SL/TP, frais fixes aller-retour. Bloc final 30 % distinct temporellement, sans optimisation ni validation de rentabilité future.'),make('p','','* Profit factor : somme des rendements nets positifs / valeur absolue des négatifs ; non défini sans perte. Pas de spread historique exact, de swap, d’exécution réelle ou de conformité FTMO.'));shell.append(expl);
  async function load(){pending?.abort();const job=new AbortController();pending=job;go.disabled=true;switcher.hidden=true;grid.replaceChildren();status.textContent='Calcul chronologique des 8 moteurs…';try{const d=await request('/api/backtest',{symbol:s.value,frame:f.value,count:count.value,spread:spread.value,commission:commission.value,slippage:slippage.value},job.signal);

@@ -27,3 +27,9 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 - Les impulsions inter-noyaux sont déclenchées par de vrais événements du cycle. Les orbites et particules restent des animations décoratives. UI: analyse par marché, mémoire, statut des trois noyaux et historique des 24 derniers échanges.
 - Tests: python -m unittest discover -s backend -p "test_*.py" ; node test_nexus_ui.mjs (Chromium isolé).
 - Sauvegarde pré-intégration sous backups/orchestration-20261226-125459. Aucune modification du projet JARVIS ou envoi d'ordre.
+
+## Mémoire collective et adaptation expérimentale (26/12/2026)
+- Chaque cycle produit des messages directionnels, à partir de résultats calculés. Les impulsions individuelles ne se déclenchent qu'après un nouvel échange journalisé.
+- SQLite : observations M15 consécutives, erreurs et résultats nets hypothétiques; les répétitions d'une même bougie ne créent pas de nouveaux résultats. Les recherches historiques sont dédupliquées séparément.
+- Adaptation : portefeuille expérimental à exposition fractionnée, sélection de stratégies uniquement sur le premier 50 %, validation sur 25 % puis test final sur 25 %. Frais forfaitaires; résultats non prédictifs. Aucun changement de poids opérationnel, aucun ordre, aucun réentraînement de Qwen3.
+- Mémoire : compteurs, comparaison apprentissage/validation/test final, journal des pairs. Les résumés numériques sont transmis à Qwen3.

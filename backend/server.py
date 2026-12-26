@@ -1,3 +1,4 @@
+import universe_scanner
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from pathlib import Path
@@ -35,7 +36,9 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e: self.send_json({"ok":False,"error":str(e)},400)
     def do_GET(self):
         u=urlparse(self.path)
-        if u.path=="/api/nexus":
+        if u.path=="/api/universe":
+            self.send_json(universe_scanner.snapshot())
+        elif u.path=="/api/nexus":
             self.send_json(nexus_snapshot())
         elif u.path in ("/api/desk/markets","/api/desk/account","/api/desk/calculate","/api/desk/calendar","/api/desk/calculate-eur","/api/desk/symbols"):
             q=parse_qs(u.query)
@@ -155,6 +158,7 @@ class ExclusiveServer(ThreadingHTTPServer):
     allow_reuse_address=False
 server=ExclusiveServer(("127.0.0.1",8771),Handler)
 nexus_start()
+universe_scanner.start()
 server.serve_forever()
 
 
