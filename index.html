@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quantum Nexus | Senior Desk V2.8</title><link rel="stylesheet" href="style.css?v=holo32"></head><body>
+<header><div><b>◈ QUANTUM NEXUS</b><small> SENIOR TRADING DESK / V2.8</small></div><span class="tag">MT5 · LECTURE SEULE</span><span id="clock"></span><button id="stop" title="Suspendre l'animation">■ PAUSE VISUELLE</button></header>
+<div class="nav-toolbar"><span id="nav-edit-hint">Menu personnalisable</span><button type="button" id="nav-edit" aria-pressed="false">✥ Organiser le menu</button><button type="button" id="nav-reset" hidden>Réinitialiser</button></div><nav id="nav" aria-label="Navigation principale"></nav>
+<main id="dashboard">
+<section class="metrics" id="metrics"></section>
+<section class="layout">
+<article class="core"><h3>NEURAL CORE <span>ORBITE VISUELLE · TRANSFERTS JOURNALISÉS</span></h3><canvas id="neural"></canvas><div id="agents"></div></article>
+<aside class="desk-side"><article id="radar-card"><h3>RADAR DES MARCHÉS</h3><div id="markets"></div></article><article id="connection-card"><h3>CONNEXIONS</h3><div id="connections"></div><div class="line">Cycle visuel <strong id="cycle">180 s</strong></div></article></aside>
+</section>
+<section class="charts" id="charts"></section>
+<section class="desk-tools" id="desk-tools">
+<article id="risk-card"><h3>CONTRÔLE DU RISQUE <span>FTMO · LECTURE SEULE</span></h3><div id="risk-panel">Lecture du compte MT5...</div></article>
+<article id="calendar-card"><h3>ANNONCES DU JOUR <span>HEURE DE PARIS</span></h3><div id="daily-calendar">Chargement...</div><details><summary>Sources macro et publications récentes</summary><div id="macro-live">Vérification...</div></details></article>
+<article id="calculator-card"><h3>CALCULATEUR DE TAILLE DE POSITION <span>EUR</span></h3><div id="calculator"></div></article>
+</section>
+<section class="bottom"><article><h3>MATRICE DES SIGNAUX</h3><div id="matrix"></div></article><article><h3>JOURNAL SYSTÈME</h3><div id="log"></div></article><article><h3>CONFIGURATION</h3><label>Intervalle visuel <select id="interval"><option>120</option><option selected>180</option><option>300</option></select> s</label><p><button id="reset">Réinitialiser le cycle visuel</button></p><p class="muted">Aucun envoi d'ordre. Exécution verrouillée.</p></article></section>
+</main><section id="page" hidden></section>
+<footer>QUANTUM NEXUS // MT5 : LECTURE SEULE · LES COTATIONS ANCIENNES SONT SIGNALÉES · AUCUN ORDRE</footer>
+<script src="app.js?v=risknav29"></script><script type="module" src="quantum3d.mjs?v=sync28b"></script><script type="module" src="market.mjs?v=holo32"></script><script type="module" src="senior.mjs?v=forex30"></script>
+<script type="module" src="visual27.mjs?v=calcEUR27"></script>
+<script type="module" src="nexus28.mjs?v=sync28b"></script>
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "name": "quantum-nexus",
+  "version": "1.0.0",
+  "description": "Ouvrir index.html dans Edge ou Chrome, ou lancer start.ps1 sous Windows. Aucun téléchargement de dépendances nécessaire. Interface HTML/CSS/JavaScript modulaire, choisie pour permettre un démarrage immédiat hors ligne. Les graphiques et chiffres sont synthétiques. Le réseau neuronal est une animation 2D Canvas, pas un modèle IA ni un moteur 3D. Les menus secondaires sont des emplacements réservés. Le cycle de 180 secondes fonctionne uniquement lorsque la page est ouverte et ne réalise aucune analyse. Le bouton arrêt suspend la simulation visuelle. Aucun ordre, aucune API, aucun secret. Prochaines étapes : migration React/TypeScript si souhaitée, backend FastAPI, connecteurs, moteur de risque, service Windows et tests d'intégration.",
+  "main": "app.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "lightweight-charts": "5.0.9",
+    "three": "^0.188.0"
+  }
+}
