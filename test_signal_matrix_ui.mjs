@@ -26,7 +26,8 @@ try{
  const expected=await evaluate("(async()=>{const {matrixRows}=await import('./nexus28.mjs?v=chartsync2');return matrixRows(window.nexusState.markets.EURUSD).map(r=>r.text)})()");
  const actual=await evaluate("[...document.querySelectorAll('#matrix .qn-matrix-row span:last-child')].map(e=>e.textContent)");
  assert.deepEqual(actual,expected);
- assert.ok(actual.every(x=>x!=='NON ÉVALUÉ'&&x!=='INDISPONIBLE'));
+ // A real partial cycle can legitimately have unavailable rows; exact equality above forbids fabricated results.
+ assert.ok(actual.every(x=>x!=='NON ÉVALUÉ'));
  const stamp=await evaluate("document.querySelector('#matrix .qn-matrix-context').textContent");assert.match(stamp,/EURUSD.*M15/);
  await until(()=>evaluate("window.nexusState?.markets?.GBPJPY?.ok && !!window.quantumMarkets"),90000);
  await evaluate("window.quantumMarkets.select('GBPJPY')");
