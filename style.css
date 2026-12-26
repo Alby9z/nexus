@@ -167,3 +167,6 @@ h3{font-size:11px;margin:0 0 8px;padding-bottom:7px;letter-spacing:1.2px;text-sh
 .event-row{display:flex;align-items:center;gap:12px}.macro-folder{display:inline-block;position:relative;width:24px;height:16px;border-radius:2px;background:#8394a5;flex:none}.macro-folder:before{content:'';position:absolute;top:-4px;left:0;width:10px;height:5px;border-radius:2px 2px 0 0;background:inherit}.macro-folder.high{background:#ef4444}.macro-folder.medium{background:#f59e0b}.macro-folder.low{background:#22c55e}.event-desc{flex:1}
 
 #markets.radar-scroll{max-height:340px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#47758a #101d2a;overscroll-behavior:contain}
+
+#matrix .qn-matrix-context{font-size:11px;line-height:1.55;margin:5px 0 8px;overflow-wrap:anywhere}
+#matrix .qn-matrix-row span:last-child{text-align:right;font-size:12px;max-width:70%;overflow-wrap:anywhere}

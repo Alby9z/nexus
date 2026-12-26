@@ -33,3 +33,7 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 - SQLite : observations M15 consécutives, erreurs et résultats nets hypothétiques; les répétitions d'une même bougie ne créent pas de nouveaux résultats. Les recherches historiques sont dédupliquées séparément.
 - Adaptation : portefeuille expérimental à exposition fractionnée, sélection de stratégies uniquement sur le premier 50 %, validation sur 25 % puis test final sur 25 %. Frais forfaitaires; résultats non prédictifs. Aucun changement de poids opérationnel, aucun ordre, aucun réentraînement de Qwen3.
 - Mémoire : compteurs, comparaison apprentissage/validation/test final, journal des pairs. Les résumés numériques sont transmis à Qwen3.
+
+## Matrice des signaux
+- Six analyses reliées au cycle M15 réel pour les quatre marchés suivis. La matrice suit la sélection du cockpit et conserve le dernier résultat reçu pendant un cycle suivant ou une panne (indiqué). Les instruments hors cycle et les données absentes sont explicitement signalés. Technique : 7 règles hors tendance et ATR; tendance EMA; calendrier partiel; FinBERT; ratio ATR; statut expérimental Quant. Aucun ordre ni probabilité de trading.
+- Tests : node --test test_signal_matrix.mjs et node test_signal_matrix_ui.mjs.

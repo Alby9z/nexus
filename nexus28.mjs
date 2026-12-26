@@ -1,4 +1,61 @@
+// Descriptive matrix, exclusively from the existing /api/nexus research snapshot.
+const names=['Technique','Tendance','Macro','Sentiment','Volatilité','Quant'];
+const keys=['Q02','Q03','Q04','Q05','Q07','Q08','Q09'];
+const signals=['HAUSSIER','BAISSIER','NEUTRE'];
+const row=(name,text,state='neutral',detail='')=>({name,text,state,detail});
+const unavailable=name=>row(name,'INDISPONIBLE','warn','Donnée absente ou non calculée.');
+const number=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+export function matrixRows(m){
+ if(!m?.ok)return names.map(unavailable);
+ const strategies=Array.isArray(m.strategies)?m.strategies:[], byId=new Map(strategies.map(s=>[s.id,s]));
+ const valid=keys.map(k=>byId.get(k)?.signal).filter(s=>signals.includes(s));
+ const count=s=>valid.filter(x=>x===s).length;
+ const tech=valid.length?row('Technique',count('HAUSSIER')+' H / '+count('BAISSIER')+' B / '+count('NEUTRE')+' N',valid.length===keys.length?'neutral':'warn',valid.length+'/7 règles techniques ; H=haussier, B=baissier, N=neutre. Pas une probabilité.'):unavailable('Technique');
+ const trend=byId.get('Q01'),t=trend?.signal;
+ const tendency=signals.includes(t)?row('Tendance',t+' · EMA',t==='HAUSSIER'?'positive':t==='BAISSIER'?'bid':'neutral','Alignement EMA 20 / 50 / 200 sur bougies clôturées.'):unavailable('Tendance');
+ const macro=m.macro, sources=Object.values(macro?.sources||{}), good=sources.filter(x=>x?.ok).length;
+ const calendar=macro?.date&&Array.isArray(macro.events)&&good>0?row('Macro',macro.events.length+' événement(s) · partiel','warn','Calendrier '+macro.date+' ; '+good+'/'+sources.length+' sources accessibles ; couverture incomplète. Aucun biais directionnel déduit.'):unavailable('Macro');
+ const s=macro?.sentiment, validSent=s&&['positive','negative','neutral'].every(k=>Number.isInteger(s[k])&&s[k]>=0);
+ const total=validSent?s.positive+s.negative+s.neutral:0;
+ const sentiment=macro?.finbert_status==='ready'&&validSent?row('Sentiment',total?s.positive+' pos. / '+s.negative+' nég. / '+s.neutral+' neutre(s)':'AUCUN TITRE',total?'neutral':'warn','FinBERT : sentiment des titres disponibles, pas direction du prix.'):unavailable('Sentiment');
+ const vol=byId.get('Q06')?.metrics, ratio=vol?.ratio;
+ const volatility=Number.isFinite(ratio)&&ratio>=0&&Number.isFinite(vol?.atr14)&&vol.atr14>=0?row('Volatilité',number(ratio)+'× ATR moyen','neutral','ATR14='+number(vol.atr14,5)+' ; ratio avec ATR moyen sur 50 bougies. Pas un signal directionnel.'):unavailable('Volatilité');
+ const q=m.quantitative,h=m.historical_learning;
+ const status={no_positive_training_candidate:'AUCUN CANDIDAT',candidate_rejected:'CANDIDAT REJETÉ',candidate_for_review:'CANDIDAT À EXAMINER',insufficient_history:'HISTORIQUE INSUFFISANT'}[h?.status];
+ const quant=q?.status==='ready'?row('Quant',status||'CALCULÉ · RECHERCHE',status==='CANDIDAT À EXAMINER'?'neutral':'warn','Calculs quantitatifs historiques ; '+(h?.opportunities??'—')+' opportunités, aucune décision d’ordre ni poids automatiquement activé.'):unavailable('Quant');
+ return [tech,tendency,calendar,sentiment,volatility,quant];
+}
+export function attachSignalMatrix(host){
+ const archive=new Map();
+ let state=null,online=null;
+ const meta=document.createElement('p');meta.className='muted qn-matrix-context';
+ const body=document.createElement('div');body.className='qn-matrix-body';
+ host.replaceChildren(meta,body);
+ function render(){
+  const symbol=window.quantumMarkets?.active||'EURUSD',current=state?.markets?.[symbol];
+  const entry=current?.ok?{market:current,at:state?.updated||state?.started}:archive.get(symbol);
+  const m=entry?.market, supported=Object.prototype.hasOwnProperty.call(state?.markets||{},symbol)||archive.has(symbol)||['EURUSD','GBPJPY','GER40.cash','XAUEUR'].includes(symbol);
+  const last=m?.features?.last_utc||'';
+  const date=last?last.replace('T',' ').replace('+00:00','').replace('Z','')+' (heure MT5 brute)':'';
+  const tick=m?.quote_state==='fresh'?'Tick récent au contrôle':m?.quote_state==='stale'?'Tick ancien':m?.quote_state==='clock_offset'?'Horloge décalée':'Tick non confirmé';
+  const cached=!!m&&(!current?.ok||!online);
+  meta.textContent=symbol+' · M15 · '+(online===false?'Serveur indisponible · ':cached?'Dernière analyse disponible · ':'')+(m?tick+' · Bougie : '+date+' · Recherche uniquement':supported?'En attente des données du cycle':'Instrument hors cycle autonome') ;
+  body.replaceChildren(...matrixRows(m).map(r=>{
+    const d=document.createElement('div');d.className='line qn-matrix-row';d.dataset.agent=r.name;d.dataset.state=r.state;
+    const label=document.createElement('span');label.textContent=r.name;
+    const v=document.createElement('span');v.className=r.state==='warn'?'off':r.state==='neutral'?'muted':r.state;v.textContent=!m?(supported?'EN ATTENTE':'HORS CYCLE'):r.text;v.title=r.detail;
+    d.append(label,v);return d;
+  }));
+ }
+ document.addEventListener('qn-pair',render);
+ render();
+ return {update(snapshot,connected=true){state=snapshot;online=connected;for(const [symbol,market] of Object.entries(snapshot?.markets||{})){if(market?.ok)archive.set(symbol,{market,at:snapshot.updated||snapshot.started})}render()},render};
+}
+
+// Browser-only orchestration; pure matrix calculations remain importable by Node tests.
+if(typeof document!=='undefined'){
 // Real orchestration data, separate from decorative orbital animation.
+
 const $=id=>document.getElementById(id);
 const mk=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 const fmt=s=>s?.length===6?s.slice(0,3)+' / '+s.slice(3):s;
@@ -9,6 +66,7 @@ const labels={ready:'Opérationnel',running:'En cours',waiting:'En attente',lock
 const pretty=k=>labels[k]||k||'En attente';
 const sym=()=>Object.keys(data?.markets||{}).length?Object.keys(data.markets):['EURUSD','GBPJPY','GER40.cash','XAUEUR'];
 let data=null,seen=null,agentSeen=null,busy=false,view=null,renderKey='',credentialLoaded=false;
+const matrix=attachSignalMatrix($('matrix'));
 const core=$('neural').closest('article');
 const panel=mk('section','qn-sync-panel');
 const title=mk('div','qn-sync-head');title.append(mk('strong','','CYCLE DES NOYAUX'),mk('span','state-badge','INITIALISATION'));panel.append(title);
@@ -156,8 +214,10 @@ window.nexusAgentDetail=(name)=>{
 };
 async function refresh(){
  if(busy)return;busy=true;
- try{const r=await fetch('/api/nexus',{cache:'no-store',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API indisponible');data=await r.json();window.nexusState=data;renderCore();renderRisk();renderView();connection()}
- catch(e){title.lastChild.textContent='SERVEUR INDISPONIBLE';next.textContent='Impossible de vérifier le cycle. Les derniers résultats ne sont pas actualisés.';statuses.replaceChildren();if(view?.isConnected&&!view.querySelector('.qn-offline'))view.prepend(mk('p','off qn-offline','Connexion au cycle indisponible.'))}
+ try{const r=await fetch('/api/nexus',{cache:'no-store',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API indisponible');data=await r.json();window.nexusState=data;matrix.update(data);renderCore();renderRisk();renderView();connection()}
+ catch(e){matrix.update(data,false);title.lastChild.textContent='SERVEUR INDISPONIBLE';next.textContent='Impossible de vérifier le cycle. Les derniers résultats ne sont pas actualisés.';statuses.replaceChildren();if(view?.isConnected&&!view.querySelector('.qn-offline'))view.prepend(mk('p','off qn-offline','Connexion au cycle indisponible.'))}
  finally{busy=false}
 }
 refresh();setInterval(refresh,3000);
+
+}
