@@ -157,7 +157,7 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e: self.send_json({"ok":False,"error":str(e)},400);return
             self.send_json(result)
         elif u.path=="/api/health":
-            self.send_json(dict(ok=True,version="3.1-dev",port=PORT,clock=server_clock.status(),cycle=nexus_snapshot().get("status"),scanner=universe_scanner.snapshot().get("status"),execution="locked"))
+            self.send_json(dict(ok=True,version="4.0",port=PORT,clock=server_clock.status(),cycle=nexus_snapshot().get("status"),scanner=universe_scanner.snapshot().get("status"),execution="locked"))
         elif (safe:=http_guard.static_path(self.path)):
             self.path=safe
             super().do_GET()

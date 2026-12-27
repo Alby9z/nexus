@@ -222,16 +222,6 @@ if(renderer3){
 byId('v3-rotate')?.setAttribute('aria-pressed',String(rotation));
 byId('v3-rotate')?.addEventListener('click',()=>{rotation=!rotation;byId('v3-rotate').setAttribute('aria-pressed',String(rotation));dirty=true});
 byId('v3-reset-view')?.addEventListener('click',()=>{angle=-.24;tilt=.02;dirty=true});
-let corrKey='';
-function renderCorr(){
- const items=[...document.querySelectorAll('.market-card')].map((c,i)=>({symbol:c.dataset.symbol||cards[i]?.symbol.value||'—',frame:c.dataset.frame||cards[i]?.tf.value,record:histories.get(i)}));
- const matrix=items.map(a=>items.map(b=>correlation(a.record,b.record)));
- const key=JSON.stringify([items.map(({symbol,frame})=>[symbol,frame]),matrix]);if(key===corrKey)return;corrKey=key;
- const table=el('table','v3-heat');table.setAttribute('aria-label','Corrélations de rendements historiques');
- const head=el('thead'),hr=el('tr');hr.append(el('th','',''));for(const a of items){const th=el('th','',a.symbol);th.title=a.symbol+' '+a.frame;hr.append(th)}head.append(hr);table.append(head);
- const body=el('tbody');items.forEach((a,i)=>{const tr=el('tr'),th=el('th','',a.symbol);th.title=a.symbol+' '+a.frame;tr.append(th);
-  items.forEach((b,j)=>{const c=matrix[i][j],td=el('td','',c?c.r.toFixed(2):'N/D');if(c){const intensity=.15+.58*Math.abs(c.r);td.style.background=c.r<0?'rgba(234,84,135,'+intensity+')':'rgba(24,181,198,'+intensity+')';td.title=c.n+' rendements alignés · '+a.frame}else{td.className='v3-na';td.title='Timeframe différent, absence de données ou moins de 20 rendements alignés'}tr.append(td)});body.append(tr)});table.append(body);byId('v3-corr').replaceChildren(table);
-}
 function renderContext(){
  byId('v3-active').textContent=pair(desk.active)+' · '+desk.activeFrame;
  const q=desk.quotes[desk.active];let freshness='Indisponible';
@@ -253,9 +243,52 @@ function renderMemory(){
 }
 function renderAnalytics(){
  renderContext();const a=histories.get(desk.activeCard);
- setSurface(a?.symbol===desk.active&&a?.frame===desk.activeFrame?a:null);renderCorr();renderMemory();
+ setSurface(a?.symbol===desk.active&&a?.frame===desk.activeFrame?a:null);renderMemory();
 }
 for(const event of ['qn-v3-bars','qn-pair'])document.addEventListener(event,renderAnalytics);
 document.addEventListener('qn-quotes',renderContext);
 document.addEventListener('qn-nexus',()=>{renderContext();renderMemory()});
 renderAnalytics();
+
+/* V4 : Monte-Carlo et tableau des corrélations, calculés par le moteur quantitatif du serveur. */
+{
+const n2=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—',sg=(v,d=2)=>(v>0?'+':'')+n2(v,d)+' %';
+const visible=()=>!document.hidden&&!byId('dashboard').hidden;
+/* --- Monte-Carlo : suit l'instrument et la temporalité du cockpit --- */
+const cv=byId('v4-mc-canvas'),note=byId('v4-mc-empty');let mc=null,want='',hover=null,mcAt=0;
+function drawMc(){
+ const w=cv.clientWidth,h=cv.clientHeight;if(!mc||!w||!h)return;const r=Math.min(devicePixelRatio||1,2);cv.width=w*r;cv.height=h*r;const g=cv.getContext('2d');g.scale(r,r);
+ const B=mc.bands,all=[...B.p95,...B.p5].concat(...mc.samples),hi=Math.max(...all)*100,lo=Math.min(...all)*100,L=8,R=54,T=10,Q=10,n=mc.horizon,X=i=>L+i/n*(w-L-R),Y=v=>T+(hi-v)/((hi-lo)||1)*(h-T-Q);
+ g.font='10px Consolas,monospace';g.textBaseline='middle';for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;g.strokeStyle='#2a2745';g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-R,Y(v));g.stroke();g.fillStyle='#a9b5c5';g.fillText(sg(v,1),w-R+5,Y(v))}
+ const band=(a,b,c)=>{g.fillStyle=c;g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v*100)));for(let i=b.length-1;i>=0;i--)g.lineTo(X(i),Y(b[i]*100));g.fill()},line=(a,c,lw)=>{g.strokeStyle=c;g.lineWidth=lw;g.beginPath();a.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i),Y(v*100)));g.stroke()};
+ band(B.p95,B.p5,'#8f6bff2e');band(B.p75,B.p25,'#8f6bff4d');for(const s of mc.samples)line(s,'#5fe3ff3d',1);line(B.p95,'#59efb4',1.2);line(B.p5,'#ff6b8c',1.2);line(B.p50,'#f2ecff',2);
+ g.setLineDash([3,4]);line(B.p50.map(()=>0),'#8294a8',1);g.setLineDash([]);
+ if(hover!==null){const i=Math.max(0,Math.min(n,Math.round((hover-L)/(w-L-R)*n)));g.strokeStyle='#9fe5ff';g.lineWidth=1;g.beginPath();g.moveTo(X(i),T);g.lineTo(X(i),h-Q);g.stroke();byId('v4-mc-read').textContent='+'+i+' bougies : '+sg(B.p5[i]*100)+' / '+sg(B.p50[i]*100)+' / '+sg(B.p95[i]*100)}else byId('v4-mc-read').textContent='Survole pour lire les valeurs';
+}
+cv.addEventListener('pointermove',e=>{hover=e.offsetX;drawMc()});cv.addEventListener('pointerleave',()=>{hover=null;drawMc()});new ResizeObserver(drawMc).observe(cv.parentElement);
+async function loadMc(){
+ const s=desk.active,f=desk.activeFrame,k=s+f;if(want===k&&Date.now()-mcAt<55000)return;if(want!==k){mc=null;note.hidden=false;note.textContent='Calcul des scénarios…';cv.getContext('2d').clearRect(0,0,cv.width,cv.height)}want=k;mcAt=Date.now();byId('v4-mc-title').textContent=pair(s)+' · '+f;
+ try{const d=await request('/api/lab/analytics?symbol='+encodeURIComponent(s)+'&frame='+f+'&count=1000');if(want!==k)return;mc=d.monte_carlo;note.hidden=true;drawMc();
+  byId('v4-mc-loss').textContent='−'+n2(mc.terminal_var95*100)+' %';byId('v4-mc-end').textContent='+'+mc.horizon+' bougies';byId('v4-mc-source').textContent=mc.sims.toLocaleString('fr-FR')+' scénarios tirés dans '+d.bars+' bougies MT5. Fin en perte : '+n2(mc.probability_loss*100,0)+' %. Repli médian : '+n2(mc.median_drawdown*100)+' %. Sans position ni frais ; ce n’est pas une prévision.';
+ }catch(e){if(want===k){mc=null;mcAt=0;note.hidden=false;note.textContent='Monte-Carlo indisponible : '+e.message;byId('v4-mc-loss').textContent='—'}}
+}
+document.addEventListener('qn-pair',loadMc);
+/* --- corrélations : panier libre de 2 à 10 instruments --- */
+const box=byId('v3-corr'),input=byId('v4-basket'),KEY='qn-v4-basket';let basket=['EURUSD','GBPUSD','USDJPY','XAUUSD','GER40.cash','US500.cash','BTCUSD'],turn=0;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v)&&v.length>1)basket=v}catch{}input.value=basket.join(', ');
+input.addEventListener('change',()=>{const known=new Map(forex.map(s=>[s.toUpperCase(),s])),v=[...new Set(input.value.split(/[\s,;]+/).filter(Boolean).map(s=>known.get(s.toUpperCase())||s))].slice(0,10);if(v.length<2){input.value=basket.join(', ');return}basket=v;input.value=v.join(', ');try{localStorage.setItem(KEY,JSON.stringify(v))}catch{}loadCorr()});
+async function loadCorr(){
+ const id=++turn;try{const d=await request('/api/lab/portfolio?frame=H1&count=1000&symbols='+encodeURIComponent(basket.join(',')));if(id!==turn)return;
+  const short=s=>s.replace('.cash',''),t=el('table','v3-heat v4-heat'),h=el('tr');t.setAttribute('aria-label','Corrélations de rendements H1');h.append(el('th'));d.names.forEach(s=>h.append(el('th','',short(s))));const top=el('thead');top.append(h);t.append(top);const body=el('tbody');
+  d.correlation.forEach((r,i)=>{const tr=el('tr');tr.append(el('th','',short(d.names[i])));r.forEach((v,j)=>{const td=el('td','',v.toFixed(2)),a=.15+.58*Math.abs(v);td.style.background=v<0?'rgba(234,84,135,'+a+')':'rgba(24,181,198,'+a+')';td.title=d.names[i]+' / '+d.names[j]+' : '+v.toFixed(3);tr.append(td)});body.append(tr)});t.append(body);box.replaceChildren(t);
+  byId('v3-corr-source').textContent=d.n+' rendements H1 aux dates communes. Une corrélation passée peut changer.'}catch(e){if(id===turn)box.replaceChildren(el('p','muted',e.message))}
+}
+/* --- état réel des connexions --- */
+const setLine=(name,ok,text)=>{for(const r of document.querySelectorAll('#connections .line'))if(r.dataset.name===name||r.textContent.startsWith(name)){r.dataset.name=name;r.replaceChildren(document.createTextNode(name+' '),el('span',ok?'positive':'off',text))}};
+async function links(){
+ try{const c=(await request('/api/health')).clock;setLine('Horloge courtier',c.confirmed,c.confirmed?'UTC+'+c.offset_hours+' mesuré':'Mesure en cours')}catch{setLine('Horloge courtier',false,'Indisponible')}
+ try{const v=await request('/api/lab/health');setLine('Moteur quantitatif',true,'Connecté · scipy '+v.scipy)}catch{setLine('Moteur quantitatif',false,'Indisponible')}
+ const m=Object.values(window.nexusState?.markets||{}),fin=m[0]?.macro?.finbert_status,mem=m.some(x=>x.memory?.current_indexed);setLine('FinBERT',fin==='ready',fin==='ready'?'Connecté · local':'En attente');setLine('BGE-M3',mem,mem?'Connecté · mémoire active':'En attente');
+}
+loadMc();loadCorr();links();setInterval(()=>{if(visible()){loadMc();links()}},20000);setInterval(()=>{if(visible())loadCorr()},300000);
+}

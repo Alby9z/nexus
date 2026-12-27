@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quantum Nexus | V3 | Quantitative Intelligence</title><link rel="stylesheet" href="style.css?v=quant3b"></head><body>
-<header><div><b>◈ QUANTUM NEXUS</b><small> QUANTITATIVE INTELLIGENCE / V3</small></div><span class="tag">MT5 · LECTURE SEULE</span><span id="clock"></span><a class="tag" href="/cockpit" style="color:inherit">COCKPIT V3</a><button id="stop" title="Suspendre l'animation">■ PAUSE VISUELLE</button></header>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quantum Nexus | V4</title><link rel="stylesheet" href="style.css?v=v4"></head><body>
+<header><div><b>◈ QUANTUM NEXUS</b><small> QUANTITATIVE INTELLIGENCE / V4</small></div><span class="tag">MT5 · LECTURE SEULE</span><span id="clock"></span><button id="stop" title="Suspendre l'animation">■ PAUSE VISUELLE</button></header>
 <div class="nav-toolbar"><span id="nav-edit-hint">Menu personnalisable</span><button type="button" id="nav-edit" aria-pressed="false">✥ Organiser le menu</button><button type="button" id="nav-reset" hidden>Réinitialiser</button></div><nav id="nav" aria-label="Navigation principale"></nav>
 <main id="dashboard">
 <section class="metrics" id="metrics"></section>
@@ -17,7 +17,8 @@
   <div class="v3-surface-stage"><canvas id="v3-vol-canvas" aria-label="Surface 3D de volatilité historique par fenêtre et instant" role="img"></canvas><div id="v3-surface-empty" class="v3-empty">Chargement des bougies MT5…</div></div>
   <div class="v3-axis"><span>Temps →</span><span>Fenêtres : 5 à 60 bougies</span><span id="v3-vol-scale">—</span></div><p class="v3-source" id="v3-vol-source">Calcul local des écarts-types des rendements logarithmiques. Aucune prévision.</p>
  </article>
- <article class="v3-correlation"><h3>CORRÉLATIONS <span>RENDEMENTS · PEARSON</span></h3><div id="v3-corr" class="v3-corr-content" aria-live="polite">En attente des quatre séries.</div><div class="v3-corr-legend"><span>−1</span><i></i><span>+1</span></div><p class="v3-source" id="v3-corr-source">Fenêtre de 120 rendements maximum, dates alignées, même timeframe. N/D si échantillon insuffisant.</p></article>
+ <article class="v4-mc"><h3>MONTE-CARLO <span id="v4-mc-title">SCÉNARIOS</span></h3><div class="v3-quant-top"><div><strong id="v4-mc-loss">—</strong><small id="v4-mc-legend">Perte dépassée dans 5 % des scénarios</small></div></div><div class="v3-surface-stage"><canvas id="v4-mc-canvas" role="img" aria-label="Scénarios Monte-Carlo"></canvas><div id="v4-mc-empty" class="v3-empty">Calcul des scénarios…</div></div><div class="v3-axis"><span>Maintenant</span><span id="v4-mc-read">Survole pour lire les valeurs</span><span id="v4-mc-end">—</span></div><p class="v3-source" id="v4-mc-source">Tirages par blocs dans les rendements MT5 observés. Ce n'est pas une prévision.</p></article>
+ <article class="v3-correlation"><h3>CORRÉLATIONS <span>RENDEMENTS H1 · PEARSON</span></h3><div id="v3-corr" class="v3-corr-content" aria-live="polite">En attente des quatre séries.</div><div class="v3-corr-legend"><span>−1</span><i></i><span>+1</span></div><p class="v3-source" id="v3-corr-source">En attente.</p><label class="v4-basket">Instruments <input id="v4-basket" autocomplete="off" spellcheck="false"></label></article>
 </section>
 <section class="desk-tools" id="desk-tools">
 <article id="risk-card"><h3>CONTRÔLE DU RISQUE <span>FTMO · LECTURE SEULE</span></h3><div id="risk-panel">Lecture du compte MT5...</div></article>
@@ -28,7 +29,7 @@
 <section class="bottom"><article><h3>MATRICE DES SIGNAUX</h3><div id="matrix"></div></article><article><h3>JOURNAL SYSTÈME</h3><div id="log"></div></article><article><h3>CONFIGURATION</h3><label>Intervalle visuel <select id="interval"><option>120</option><option selected>180</option><option>300</option></select> s</label><p><button id="reset">Réinitialiser le cycle visuel</button></p><p class="muted">Aucun envoi d'ordre. Exécution verrouillée.</p></article></section>
 </main><section id="page" hidden></section>
 <footer>QUANTUM NEXUS // MT5 : LECTURE SEULE · LES COTATIONS ANCIENNES SONT SIGNALÉES · AUCUN ORDRE</footer>
-<script src="app.js?v=transactions1"></script><script type="module" src="quantum3d.mjs?v=quant3b"></script><script type="module" src="market.mjs?v=quant3b"></script><script type="module" src="senior.mjs?v=chartsync2"></script>
+<script src="app.js?v=v4"></script><script type="module" src="quantum3d.mjs?v=quant3b"></script><script type="module" src="market.mjs?v=v4"></script><script type="module" src="senior.mjs?v=chartsync2"></script>
 <script type="module" src="visual27.mjs?v=ichi48"></script>
 <script type="module" src="nexus28.mjs?v=chartsync2"></script>
 </body></html>
