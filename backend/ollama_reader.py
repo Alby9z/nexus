@@ -2,7 +2,7 @@
 from pathlib import Path
 from datetime import datetime,timezone
 from mt5_reader import candles
-MODEL="qwen3:30b-a3b"
+MODEL="qwen3:30b-a3b-instruct-2507-q4_K_M"  # le meme que JARVIS
 DB=Path(__file__).with_name("analysis_memory.sqlite")
 state={"status":"idle"}
 lock=threading.Lock()
@@ -22,8 +22,8 @@ def run(bars):
     try:
         closes=[float(b["close"]) for b in bars]
         features={"symbol":"EURUSD","frame":"H1","count":len(bars),"last_utc":datetime.fromtimestamp(bars[-1]["time"],timezone.utc).isoformat(),"close":closes[-1],"change_pct":round(100*(closes[-1]/closes[0]-1),5),"sma20":statistics.mean(closes[-20:]),"sma50":statistics.mean(closes[-50:]),"high":max(b["high"] for b in bars),"low":min(b["low"] for b in bars),"mean_range":statistics.mean(b["high"]-b["low"] for b in bars)}
-        prompt="/no_think\nReponds uniquement en JSON final en francais, avec les champs tendance, volatilite, limites. Utilise exclusivement ces statistiques calculees. Aucun ordre ni prediction. "+json.dumps(features)
-        d=request("/api/generate",{"model":MODEL,"prompt":prompt,"format":"json","stream":False,"think":False,"options":{"num_ctx":4096,"num_predict":1200,"temperature":0.1}},180)
+        prompt="Reponds uniquement en JSON final en francais, avec les champs tendance, volatilite, limites. Utilise exclusivement ces statistiques calculees. Aucun ordre ni prediction. "+json.dumps(features)
+        d=request("/api/generate",{"model":MODEL,"prompt":prompt,"format":"json","stream":False,"think":False,"keep_alive":"30m","options":{"num_ctx":12288,"num_predict":1200,"temperature":0.1}},180)
         a=json.loads(d["response"])
         if not isinstance(a,dict) or not all(isinstance(a.get(k),str) and a[k].strip() for k in ("tendance","volatilite","limites")): raise ValueError("Invalid analysis schema")
         result={"status":"done","analysis":"\n".join(k.capitalize()+": "+a[k] for k in ("tendance","volatilite","limites")),"model":MODEL,"last_bar":bars[-1]["time"],"features":features}

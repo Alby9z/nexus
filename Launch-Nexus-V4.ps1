@@ -12,7 +12,7 @@ function Ready {try {return ((Invoke-WebRequest -UseBasicParsing ($url+'api/heal
 # Remplacer un ancien serveur Nexus encore actif sur ce port (jamais un autre programme).
 if(Ready){
   $v=(Invoke-RestMethod ($url+'api/health') -TimeoutSec 5).version
-  if($v -ne '4.2'){
+  if($v -ne '4.2.1'){
     $id=(Get-NetTCPConnection -LocalPort 8772 -State Listen).OwningProcess | Select-Object -First 1
     $p=Get-CimInstance Win32_Process -Filter "ProcessId=$id"
     if($p.Name -like 'python*' -and $p.CommandLine -like '*backend\server.py*'){Stop-Process -Id $id -Force; Start-Sleep -Seconds 3}

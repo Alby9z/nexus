@@ -13,7 +13,7 @@ from finbert_reader import sentiment
 from nexus_memory import process as memory_process, ollama
 from nexus_risk import check as risk_check, load_limits, save_limits
 SYMBOLS=("EURUSD","GBPJPY","GER40.cash","XAUEUR")
-MODEL="qwen3:30b-a3b"
+MODEL="qwen3:30b-a3b-instruct-2507-q4_K_M"  # le meme que JARVIS : un seul modele charge pour les deux
 INTERVAL=180
 DB=Path(__file__).with_name("nexus_cycles.sqlite")
 lock=threading.RLock()
@@ -116,8 +116,8 @@ def infer(context):
     keys=list(context["markets"])
     if not keys: raise ValueError("Aucun marché analysable")
     schema={"type":"object","properties":{s:{"type":"object","properties":{k:{"type":"string"} for k in ("tendance","volatilite","limites")},"required":["tendance","volatilite","limites"],"additionalProperties":False} for s in keys},"required":keys,"additionalProperties":False}
-    prompt="/no_think\nTu es un analyste descriptif. Réponds en français, JSON par symbole. Trois phrases courtes : tendance historique, volatilité historique, limites de l'analyse. Un taux de réussite historique n'est PAS une probabilité. FinBERT ne donne pas la direction du prix. Horloge MT5 brute. Ne propose ni ordre, ni taille, ni objectif, ni prévision. Risque indépendant et exécution verrouillée. Données calculées : "+compact(context)
-    d=ollama("/api/generate",{"model":MODEL,"prompt":prompt,"format":schema,"stream":False,"think":False,"keep_alive":0,"options":{"num_ctx":8192,"num_predict":1200,"temperature":0.1}},timeout=180)
+    prompt="Tu es un analyste descriptif. Réponds en français, JSON par symbole. Trois phrases courtes : tendance historique, volatilité historique, limites de l'analyse. Un taux de réussite historique n'est PAS une probabilité. FinBERT ne donne pas la direction du prix. Horloge MT5 brute. Ne propose ni ordre, ni taille, ni objectif, ni prévision. Risque indépendant et exécution verrouillée. Données calculées : "+compact(context)
+    d=ollama("/api/generate",{"model":MODEL,"prompt":prompt,"format":schema,"stream":False,"think":False,"keep_alive":"30m","options":{"num_ctx":12288,"num_predict":1200,"temperature":0.1}},timeout=180)
     a=json.loads(d["response"])
     if set(a)!=set(keys): raise ValueError("Symboles Qwen3 incomplets")
     for s,x in a.items():
