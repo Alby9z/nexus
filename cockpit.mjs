@@ -27,8 +27,8 @@ function build(){
   hd.ondragstart=e=>{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';p.classList.add('drag')};hd.ondragend=()=>p.classList.remove('drag');
   p.ondragover=e=>{e.preventDefault();p.classList.add('over')};p.ondragleave=()=>p.classList.remove('over');
   p.ondrop=e=>{e.preventDefault();p.classList.remove('over');const a=P[e.dataTransfer.getData('text/plain')]?.p;if(!a||a===p)return;const m=el('i');a.before(m);p.before(a);m.replaceWith(p);store.set('order',[...$('grid').children].map(x=>x.dataset.id))};
-  g.onpointerdown=e=>{e.preventDefault();g.setPointerCapture(e.pointerId);const r=p.getBoundingClientRect(),cols=getComputedStyle($('grid')).gridTemplateColumns.split(' ').length,cell=($('grid').clientWidth-6)/cols,k=cols===12?1.5:1;
-   g.onpointermove=v=>{const nw=Math.max(3,Math.min(24,Math.round((v.clientX-r.left)/cell/k))),nh=Math.max(5,Math.min(40,Math.round((v.clientY-r.top)/36)));p.style.setProperty('--w',nw);p.style.setProperty('--h',nh);sizes[id]=[nw,nh]};
+  g.onpointerdown=e=>{e.preventDefault();g.setPointerCapture(e.pointerId);const r=p.getBoundingClientRect(),cols=getComputedStyle($('grid')).gridTemplateColumns.split(' ').length,cell=($('grid').clientWidth-6)/cols,k=1,w0=+p.style.getPropertyValue('--w');
+   g.onpointermove=v=>{const nw=cols<24?w0:Math.max(3,Math.min(24,Math.round((v.clientX-r.left)/cell/k))),nh=Math.max(5,Math.min(40,Math.round((v.clientY-r.top)/36)));p.style.setProperty('--w',nw);p.style.setProperty('--h',nh);sizes[id]=[nw,nh]};
    g.onpointerup=()=>{g.onpointermove=null;store.set('sizes',sizes)}};
  }}
 build();$('layout').onclick=()=>{store.set('order',[]);store.set('sizes',{});location.reload()};

@@ -27,7 +27,7 @@ form{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px}form label{display:f
 .log{display:grid;grid-template-columns:auto auto 1fr;gap:2px 8px}.log time{color:var(--mute)}.log b{color:var(--k);font-weight:600;white-space:nowrap}
 .split{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);height:100%}.split>*{min-height:0;overflow:auto;position:relative;padding:4px 6px}
 footer{padding:4px 10px 12px;color:var(--mute)}
-@media(max-width:1250px){#grid{grid-template-columns:repeat(12,minmax(0,1fr))}.p{grid-column:span min(12,calc(var(--w)*1.5))}.p.wide{grid-column:1/-1}}
+@media(max-width:1250px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}.p{grid-column:span 1}.p:is(.wide,[data-id=bt],[data-id=heatp],[data-id=log],[data-id=port]){grid-column:1/-1}.p[data-id=watch]{grid-row:span 9}}
 @media(max-width:760px){#grid{display:flex;flex-direction:column}.p{flex:none;height:calc(var(--h)*30px)}#charts4{grid-template:repeat(4,1fr)/1fr}.p.wide{height:1100px}#watch{max-height:none}.p[data-id=watch]{height:330px}#lamps{margin:0}.split{display:block;overflow:auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
