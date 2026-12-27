@@ -4,7 +4,7 @@
 - Marche en avant : chaque bloc est predit par des modeles qui n'ont vu que le passe (purge de l'horizon).
 - Melange a poids exponentiels avec partage fixe (Herbster-Warmuth) : chaque jour evalue, un modele qui se trompe perd du poids,
   au profit du temoin si aucun modele n'est utile. Un jour n'influence les poids qu'une fois son resultat connu.
-- « Avantage prouve » seulement si la borne basse a 99 % du gain quotidien contre le temoin est positive.
+- « Avantage prouve » seulement si les bornes basses a 99 % du gain contre le temoin ET du gain net par signal sont positives.
 Aucune fonction d'ordre. Les modeles sont stockes en JSON, jamais en pickle.
 """
 import json,math,sqlite3,sys,time,hashlib,shutil
@@ -42,6 +42,12 @@ def macro_frame(path):
     for k in t.columns:
         if k.startswith("COT_"): m=t[k].rolling(365,min_periods=180); o[k]=((t[k]-m.mean())/m.std().replace(0,np.nan)).clip(-4,4)
     return pd.DataFrame(o,index=t.index)
+def night(t):
+    """22 h a 2 h, heure du courtier : le spread s'elargit au changement de jour. Les bougies etant en Bid, le prix
+    y plonge puis remonte sans que personne puisse le trader. Constate sur donnees reelles le 27/12/2026 : tout
+    l'avantage apparent venait de la. Aucune entree ni sortie n'y est apprise, jugee ou predite."""
+    return (((t%86400)//3600).isin([22,23,0,1])).to_numpy()
+def usable(x): return x[(x.fwd.notna()&(x.fwd!=0)).to_numpy()&~night(x.time+BAR)&~night(x.end.fillna(0)+BAR)].reset_index(drop=True)
 def dataset(db,symbols,macro,tail=1000000,thin=2):
     out=[]
     with closing(sqlite3.connect(db)) as c:
@@ -103,8 +109,12 @@ def hedge(losses,days,w=None):
 def bootstrap_low(v,level,block=5,draws=4000,seed=3):
     rng=np.random.default_rng(seed); n=len(v); k=math.ceil(n/block); e=np.r_[v,v[:block]]
     s=rng.integers(0,n,(draws,k)); m=e[s[:,:,None]+np.arange(block)].reshape(draws,-1)[:,:n].mean(1); return float(np.quantile(m,1-level))
+def net_low(v,level,block=5,draws=4000,seed=3):
+    """Gain moyen PAR SIGNAL (et non par jour), incertitude estimee par blocs de jours."""
+    rng=np.random.default_rng(seed); n=len(v); k=math.ceil(n/block); e=np.r_[v,v[:block]]
+    m=e[rng.integers(0,n,(draws,k))[:,:,None]+np.arange(block)].reshape(draws,-1,2).sum(1); return float(np.quantile(m[:,0]/m[:,1],1-level))
 def walk_forward(x,costs):
-    lab=x[x.fwd.notna()&(x.fwd!=0)].reset_index(drop=True); y=(lab.fwd>0).to_numpy(int); t0,t1=lab.time.min(),lab.time.max(); edges=np.linspace(t0+FIRST*(t1-t0),t1+1,FOLDS+1); P,idx=[],[]
+    lab=usable(x); y=(lab.fwd>0).to_numpy(int); t0,t1=lab.time.min(),lab.time.max(); edges=np.linspace(t0+FIRST*(t1-t0),t1+1,FOLDS+1); P,idx=[],[]
     for a,b in zip(edges,edges[1:]):
         tr=train_mask(lab,a); te=((lab.time>=a)&(lab.time<b)).to_numpy()
         if tr.sum()<3000 or te.sum()<100: continue
@@ -112,15 +122,15 @@ def walk_forward(x,costs):
     if not P: raise ValueError("Historique trop court pour une validation")
     P=np.vstack(P); idx=np.concatenate(idx); s=lab.iloc[idx].reset_index(drop=True); yy=y[idx]; day=(s.time//86400*86400).to_numpy(); L=pd.DataFrame(loss(P,yy)).groupby(day).mean(); path,w=hedge(L.to_numpy(),L.index.to_numpy())
     W=path[np.searchsorted(L.index.to_numpy(),day)]; mix=(P*W).sum(1); lm=loss(mix[:,None],yy)[:,0]; gain=pd.Series(loss(P[:,:1],yy)[:,0]-lm).groupby(day).mean(); g=gain.to_numpy()
-    edge=mix-P[:,0]; act=np.abs(mix-.5)>=.03; net=np.sign(mix-.5)*s.fwd.to_numpy()-s.symbol.map(costs).fillna(.0003).to_numpy(); nd=pd.Series(net[act]).groupby(day[act]).mean().to_numpy() if act.any() else np.array([])
+    edge=mix-P[:,0]; act=np.abs(mix-.5)>=.03; net=np.sign(mix-.5)*s.fwd.to_numpy()-s.symbol.map(costs).fillna(.0003).to_numpy(); nd=pd.Series(net[act]).groupby(day[act]).agg(["sum","count"]).to_numpy() if act.any() else np.zeros((0,2)); low=net_low(nd,.99) if len(nd)>=30 else None
     q=lambda p:float(np.mean((p>.5)==(yy==1)))
-    return dict(days=len(g),predictions=len(yy),start=int(day.min()),end=int(day.max()),gain=float(g.mean()),gain_low99=bootstrap_low(g,.99),proven=bool(bootstrap_low(g,.99)>0),hit_mix=q(mix),hit_base=q(P[:,0]),
-        signals=int(act.sum()),signal_days=len(nd),net_bps=float(nd.mean()*1e4) if len(nd)>=30 else None,net_bps_low99=bootstrap_low(nd,.99)*1e4 if len(nd)>=30 else None,
+    return dict(days=len(g),predictions=len(yy),start=int(day.min()),end=int(day.max()),gain=float(g.mean()),gain_low99=bootstrap_low(g,.99),proven=bool(bootstrap_low(g,.99)>0 and low is not None and low>0),hit_mix=q(mix),hit_base=q(P[:,0]),
+        signals=int(act.sum()),signal_days=len(nd),net_bps=float(nd[:,0].sum()/nd[:,1].sum()*1e4) if len(nd)>=30 else None,net_bps_low99=low*1e4 if low is not None else None,
         experts={k:float(L.iloc[:,i].mean()) for i,k in enumerate(EXPERTS)},weights=dict(zip(EXPERTS,w.tolist())),
         curve=[[int(d),float(v)] for d,v in zip(gain.index,np.cumsum(g))][::max(1,len(g)//240)],weight_path=[[int(d)]+[float(v) for v in p] for d,p in zip(L.index,path)][::max(1,len(path)//120)])
 def train(q):
-    t=time.time(); x=dataset(q["db"],q["symbols"],macro_frame(q["sources"])); wf=walk_forward(x,q.get("costs",{})); lab=x[x.fwd.notna()&(x.fwd!=0)].reset_index(drop=True); y=(lab.fwd>0).to_numpy(int); tr=((lab.time//BAR)%EVERY==0).to_numpy(); models=fit_all(lab[tr],y[tr]); base=rates(lab[tr],y[tr])
-    out=Path(q["out"]); out.mkdir(parents=True,exist_ok=True); tmp=out/"nouveau"; shutil.rmtree(tmp,ignore_errors=True); tmp.mkdir(); meta=dict(experts={},base=base,weights=wf["weights"],proven=wf["proven"],trained=time.time(),last=int(x.time.max()),examples=int(tr.sum()),bars=len(x),symbols=sorted(x.symbol.unique().tolist()))
+    t=time.time(); x=dataset(q["db"],q["symbols"],macro_frame(q["sources"])); wf=walk_forward(x,q.get("costs",{})); lab=usable(x); y=(lab.fwd>0).to_numpy(int); tr=((lab.time//BAR)%EVERY==0).to_numpy(); models=fit_all(lab[tr],y[tr]); base=rates(lab[tr],y[tr])
+    out=Path(q["out"]); out.mkdir(parents=True,exist_ok=True); tmp=out/"nouveau"; shutil.rmtree(tmp,ignore_errors=True); tmp.mkdir(); meta=dict(rules=2,experts={},base=base,weights=wf["weights"],proven=wf["proven"],trained=time.time(),last=int(x.time.max()),examples=int(tr.sum()),bars=len(x),symbols=sorted(x.symbol.unique().tolist()))
     imp={}
     for k,(c,m) in models.items():
         meta["experts"][k]=dict(columns=c)
@@ -143,7 +153,7 @@ def predict(q):
         for z in c:
             if z not in x: x[z]=np.nan
     P=predict_all(models,meta["base"],x); w=np.array([meta["weights"][k] for k in EXPERTS]); mix=P@w
-    return dict(id=meta["id"],predictions=[dict(symbol=s,bar=int(t),close=float(c),p=float(m),base=float(p[0]),experts=dict(zip(EXPERTS,map(float,p)))) for s,t,c,m,p in zip(x.symbol,x.time,x.close,mix,P)])
+    off=night(x.time+BAR)|night(x.time+BAR*(H+1)); return dict(id=meta["id"],predictions=[dict(night=bool(o),symbol=s,bar=int(t),close=float(c),p=float(m),base=float(p[0]),experts=dict(zip(EXPERTS,map(float,p)))) for s,t,c,m,p,o in zip(x.symbol,x.time,x.close,mix,P,off)])
 if __name__=="__main__":
     try: r=dict(ok=True,**{"train":train,"predict":predict}[sys.argv[1]](json.load(sys.stdin)))
     except Exception as e: r=dict(ok=False,error=f"{type(e).__name__}: {e}")

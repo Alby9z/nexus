@@ -9,6 +9,9 @@
 4. Réentraînement environ une fois par jour. Les modèles qui se trompent perdent du poids.
 5. « Avantage prouvé » exige une borne basse à 99 % positive, sur des jours jamais vus à l'entraînement.
 
+**Faux avantage écarté le 27/12/2026**
+Le premier entraînement réel annonçait un avantage prouvé (bonne direction 51,9 %, témoin 51,1 %). Il venait du changement de jour, de 22 h à 2 h heure du courtier : le spread s'élargit, le Bid plonge puis remonte. Hors de cette plage, rien n'était prouvé. Ces heures sont maintenant exclues, et la preuve exige aussi un gain net de spread positif par signal.
+
 **Limites**
 - Il ajuste ses paramètres, il ne réécrit pas son code source. C'est volontaire : un programme financier qui se modifie seul n'est plus vérifiable.
 - Il n'influence ni les stratégies, ni le Risk Master, ni aucun ordre.

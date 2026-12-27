@@ -46,11 +46,12 @@ def record(d,last):
     with closing(db()) as c,c:
         for p in d["predictions"]:
             # Une prediction n'est inscrite que pour la derniere bougie close, et n'est jamais modifiee.
-            if p["bar"]==last.get(p["symbol"]): n+=c.execute("INSERT OR IGNORE INTO predictions VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",(p["symbol"],p["bar"],time.time(),d["id"],p["close"],p["p"],p["base"],json.dumps(p["experts"]))).rowcount
+            if p["bar"]==last.get(p["symbol"]) and not p["night"]: n+=c.execute("INSERT OR IGNORE INTO predictions VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",(p["symbol"],p["bar"],time.time(),d["id"],p["close"],p["p"],p["base"],json.dumps(p["experts"]))).rowcount
     return n
 def meta():
-    try: return json.loads((OUT/(OUT/"actuel.txt").read_text(encoding="utf-8").strip()/"meta.json").read_text(encoding="utf-8"))
+    try: m=json.loads((OUT/(OUT/"actuel.txt").read_text(encoding="utf-8").strip()/"meta.json").read_text(encoding="utf-8"))
     except (OSError,ValueError): return None
+    return m if m.get("rules")==2 else None # les anciens modeles apprenaient sur le changement de jour
 def costs():
     from desk_reader import markets
     try: q=markets(list(SYMBOLS))["quotes"]
@@ -62,7 +63,7 @@ def emit(a,b,text):
         send("noyau-apprenant",a,b,text)
     except Exception: pass
 def due(m,last,with_macro):
-    if m is None: return True
+    if m is None or m.get("rules")!=2: return True
     if with_macro and not any(i.startswith("m_") for i in m["experts"]["lineaire_complet"]["columns"]): return True
     new=max(last.values())-m["last"]; return new>=22*3600 and time.time()-m["trained"]>=20*3600
 def step():

@@ -33,6 +33,14 @@ class Core(unittest.TestCase):
     def test_purge(self):
         with tempfile.TemporaryDirectory() as d:
             x=L.dataset(Path(d)/"m.db",market(Path(d)/"m.db",0,n=2000,k=2),None); t=int(x.time.median()); m=L.train_mask(x,t); self.assertTrue((x[m].end<t).all()); self.assertLessEqual(x[m].time.max(),t-16*900)
+    def test_rollover_is_ignored(self):
+        """Un creux de Bid a minuit, impossible a trader, ne doit rien prouver."""
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d); s=market(d/"m.db",0.,seed=4)
+            with closing(sqlite3.connect(d/"m.db")) as c,c:
+                c.execute("UPDATE candles SET close=close*.997,low=low*.997 WHERE (time%86400)/3600 IN (22,23,0)")
+            q=dict(db=str(d/"m.db"),sources="none",out=str(d/"o"),symbols=s); L.train(q); m=json.loads((d/"o"/(d/"o"/"actuel.txt").read_text()/"meta.json").read_text()); self.assertFalse(m["proven"])
+            u=L.usable(L.dataset(d/"m.db",s,None)); self.assertFalse(((u.time+900)%86400//3600).isin([22,23,0,1]).any()); self.assertFalse(((u.end+900)%86400//3600).isin([22,23,0,1]).any())
     def test_macro_never_early(self):
         old=D.DB
         with tempfile.TemporaryDirectory() as d:
