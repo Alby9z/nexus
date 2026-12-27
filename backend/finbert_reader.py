@@ -1,4 +1,4 @@
-﻿import threading
+import threading
 from macro_reader import snapshot
 state={"status":"loading","data":{}}
 def loop():
@@ -10,7 +10,7 @@ def loop():
             if model is None:
                 from transformers import pipeline
                 model=pipeline("text-classification",model="ProsusAI/finbert",device=-1)
-            items=[dict(source=k,**i) for k,v in snapshot().items() if k in ("FED","BCE") and v.get("ok") for i in v["items"] if i.get("title")]
+            items=[dict(source=k,**i) for k,v in snapshot().items() if k in ("FED","BCE","BOE","BOJ") and v.get("ok") for i in v["items"] if i.get("title")]
             if not items: raise RuntimeError("No news headlines available")
             results=model([i["title"] for i in items],truncation=True,max_length=512)
             state={"status":"ready","data":{"model":"ProsusAI/finbert","scope":"headline sentiment, not market direction","items":[dict(i,**r) for i,r in zip(items,results)],"updated":time.time()}}

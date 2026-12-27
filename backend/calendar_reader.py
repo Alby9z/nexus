@@ -88,7 +88,7 @@ def snapshot():
     with lock: data=dict(state)
     rows=[r for s in data.values() for r in s["events"] if same_day(r)]
     checks={k:{x:y for x,y in data.get(k,{"ok":False,"error":"Chargement","currency":"USD"}).items() if x!="events"} for k in SOURCES}
-    for name,currency in (("FED","USD"),("BCE","EUR")):
+    for name,currency in (("FED","USD"),("BCE","EUR"),("BOE","GBP"),("BOJ","JPY")):
         s=macro().get(name,{})
         checks[name]=dict(ok=s.get("ok",False),currency=currency,error=s.get("error"),kind="published")
         for r in s.get("items",[]):

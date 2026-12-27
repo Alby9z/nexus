@@ -1,4 +1,4 @@
-import universe_scanner,server_clock,http_guard,lab_bridge
+import universe_scanner,server_clock,http_guard,lab_bridge,learner,data_sources
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from pathlib import Path
@@ -156,8 +156,11 @@ class Handler(SimpleHTTPRequestHandler):
             try: result=lab(u.path[9:],q)
             except Exception as e: self.send_json({"ok":False,"error":str(e)},400);return
             self.send_json(result)
+        elif u.path in ("/api/learner","/api/sources"):
+            try: self.send_json(learner.snapshot() if u.path=="/api/learner" else data_sources.snapshot())
+            except Exception as e: self.send_json({"ok":False,"error":str(e)},503)
         elif u.path=="/api/health":
-            self.send_json(dict(ok=True,version="4.0",port=PORT,clock=server_clock.status(),cycle=nexus_snapshot().get("status"),scanner=universe_scanner.snapshot().get("status"),execution="locked"))
+            self.send_json(dict(ok=True,version="4.1",port=PORT,clock=server_clock.status(),cycle=nexus_snapshot().get("status"),scanner=universe_scanner.snapshot().get("status"),execution="locked"))
         elif (safe:=http_guard.static_path(self.path)):
             self.path=safe
             super().do_GET()
@@ -208,6 +211,7 @@ if __name__=="__main__":
     server=ExclusiveServer(("127.0.0.1",PORT),Handler)
     nexus_start()
     universe_scanner.start()
+    learner.start()
     server.serve_forever()
 
 

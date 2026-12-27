@@ -78,7 +78,7 @@ def macro_for(symbol,cal,fin,now):
     from email.utils import parsedate_to_datetime
     selected=[]
     for item in data.get("items",[]) if valid else []:
-        currency={"FED":"USD","BCE":"EUR"}.get(item.get("source"))
+        currency={"FED":"USD","BCE":"EUR","BOE":"GBP","BOJ":"JPY"}.get(item.get("source"))
         try:
             t=parsedate_to_datetime(item.get("date","")).timestamp()
             if currency not in cc or not 0<=now-t<=72*3600: continue
