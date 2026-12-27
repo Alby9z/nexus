@@ -3,6 +3,7 @@ import copy, hashlib, json, math, sqlite3, statistics, threading, time, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import closing
+import server_clock
 from mt5_reader import candles
 from desk_reader import markets as mt5_markets, account as mt5_account
 from strategy_engine import evaluate
@@ -18,7 +19,7 @@ DB=Path(__file__).with_name("nexus_cycles.sqlite")
 lock=threading.RLock()
 wake=threading.Event()
 state={"ok":True,"status":"starting","execution":"locked","interval_seconds":INTERVAL,"markets":{},"events":[],"cores":{}}
-cache={}; memcache={}; ai_cache=None
+cache={}; memcache={}; ai_cache=None; archived=None
 def stamp():
     return datetime.now(timezone.utc).isoformat()
 def db_init():
@@ -57,7 +58,7 @@ def market_analysis(symbol):
     peak=c[0];dd=0
     for v in c: peak=max(peak,v);dd=max(dd,1-v/peak)
     features={"symbol":symbol,"frame":"M15","count":len(b),"last_bar":b[-1]["time"],
-        "last_utc":datetime.fromtimestamp(b[-1]["time"],timezone.utc).isoformat(),"close":c[-1],
+        "last_utc":datetime.fromtimestamp(server_clock.utc(b[-1]["time"]),timezone.utc).isoformat(),"close":c[-1],
         "sma20":statistics.mean(c[-20:]),"sma50":statistics.mean(c[-50:]),"change_pct_24":100*(c[-1]/c[-25]-1),
         "high":max(x["high"] for x in b[-60:]),"low":min(x["low"] for x in b[-60:]),
         "mean_return":statistics.mean(returns),"bar_volatility":statistics.stdev(returns),"market_drawdown":dd}
@@ -199,12 +200,21 @@ def cycle():
         interval_seconds=INTERVAL,execution="locked",stage="WAITING",markets=rows,risk=risk,ai=ai,collective=collective,
         cores={"A":"ready" if all(r["ok"] for r in rows.values()) else "degraded","B":"locked","C":"ready" if ai["status"]=="done" and indexed==4 else "degraded"})
     result["events"]=snapshot()["events"]
+    global archived
+    key=hashlib.sha256(compact([{s:[r.get("ok"),r.get("error"),r.get("history_fingerprint"),r.get("quote_state")] for s,r in rows.items()},risk["status"],risk["reasons"],risk.get("equity"),ai.get("status"),ai.get("generated_at"),result["cores"]]).encode()).hexdigest()
     with closing(sqlite3.connect(DB,timeout=10)) as c, c:
-        c.execute("INSERT INTO nexus_cycles VALUES(?,?,?)",(cid,done,compact(result)))
+        if key!=archived: c.execute("INSERT INTO nexus_cycles VALUES(?,?,?)",(cid,done,compact(result)))
+        archived=key
         count=c.execute("SELECT COUNT(*) FROM nexus_cycles").fetchone()[0]
     result["stored_cycles"]=count
     update(**result)
 def loop():
+    # Laisser a l'horloge du courtier le temps d'etre mesuree avant le premier controle de fraicheur.
+    for _ in range(4):
+        try: mt5_markets(list(SYMBOLS))
+        except Exception: pass
+        if server_clock.status()["confirmed"]: break
+        time.sleep(2.5)
     while True:
         t=time.monotonic()
         try: cycle()

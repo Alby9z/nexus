@@ -1,5 +1,6 @@
-﻿import statistics as s
+import statistics as s
 from datetime import datetime,timezone
+import server_clock
 def detect(b):
     h=[x["high"] for x in b];l=[x["low"] for x in b];c=[x["close"] for x in b];o=[x["open"] for x in b]
     n=len(b); atr=s.mean(max(h[i]-l[i],abs(h[i]-c[i-1]),abs(l[i]-c[i-1])) for i in range(n-14,n))
@@ -36,7 +37,7 @@ def detect(b):
     ote=[top-.79*width,top-.62*width] if trend>=0 else [bottom+.62*width,bottom+.79*width]
     # Session clock in New York, with Windows-compatible US DST calculation.
     from datetime import timedelta
-    t=datetime.fromtimestamp(b[-1]["time"],timezone.utc)
+    t=datetime.fromtimestamp(server_clock.utc(b[-1]["time"]),timezone.utc)
     def sunday(month,nth):
         d=datetime(t.year,month,1,tzinfo=timezone.utc)
         return d+timedelta(days=(6-d.weekday())%7+7*(nth-1))

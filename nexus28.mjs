@@ -36,7 +36,7 @@ export function attachSignalMatrix(host){
   const entry=current?.ok?{market:current,at:state?.updated||state?.started}:archive.get(symbol);
   const m=entry?.market, supported=Object.prototype.hasOwnProperty.call(state?.markets||{},symbol)||archive.has(symbol)||['EURUSD','GBPJPY','GER40.cash','XAUEUR'].includes(symbol);
   const last=m?.features?.last_utc||'';
-  const date=last?last.replace('T',' ').replace('+00:00','').replace('Z','')+' (heure MT5 brute)':'';
+  const date=last?last.replace('T',' ').replace('+00:00','').replace('Z','')+' (UTC si l’horloge du courtier est confirmée)':'';
   const tick=m?.quote_state==='fresh'?'Tick récent au contrôle':m?.quote_state==='stale'?'Tick ancien':m?.quote_state==='clock_offset'?'Horloge décalée':'Tick non confirmé';
   const cached=!!m&&(!current?.ok||!online);
   const selectedFrame=window.quantumMarkets?.activeFrame||'M15';

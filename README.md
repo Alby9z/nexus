@@ -49,3 +49,12 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 - Intelligence collective: données du journal M15, compteurs globaux distincts des échanges propres à la paire; BGE-M3 indexé si disponible. Recherche seulement, aucune exécution ni modification automatique des poids. Aucun nouvel accès réseau ou ordre.
 
 - Tests V3 : `node test_v3_ui.mjs` ; tests de regression `node test_chart_sync_ui.mjs` et `node test_signal_matrix_ui.mjs`. La surface WebGL, les 16 cellules, le filtre du radar, la selection synchronisee et la largeur mobile sont verifies.
+
+## V3.1 en développement (27/12/2026, branche v3-dev)
+- Lancer `Launch-Nexus-V3.ps1` : cockpit sur http://127.0.0.1:8772/cockpit. L'ancienne interface reste sur http://127.0.0.1:8772/.
+- Arrêter la V2 avant une session longue : les deux versions partagent MT5 et Ollama.
+- Toujours en lecture seule. Aucun code d'envoi d'ordre, vérifié par un test.
+- Audit : `docs/AUDIT-V3.md`. Formules : `docs/FORMULES.md`. Avancement : `docs/ETAT-V3.md`.
+- API ajoutées : `/api/health`, `/api/lab/{analytics,pair,portfolio,backtest,calc,health}`.
+- Tests : `.research-venv\Scripts\python backend\test_quant.py`, puis `python -m unittest discover -s backend -p "test_*.py"`. Hors Windows : `PYTHONPATH=tests/replay NEXUS_REPLAY_DB=chemin/market.sqlite3`.
+- Navigateur : `python test_cockpit_ui.py` (Playwright, serveur lancé).

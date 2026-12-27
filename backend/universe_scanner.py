@@ -32,14 +32,15 @@ def loop():
             symbols=[x["symbol"] for x in catalog["symbols"]]
             with lock:state.update(status="running",total=len(symbols),processed=0)
             series={}
-            for i,s in enumerate(symbols):
+            for i,x in enumerate(catalog["symbols"]):
+                s=x["symbol"]
                 try:
                     d=candles(s,"M15",500,start_pos=1)
                     if not d.get("ok"):raise ValueError(d.get("error","MT5"))
                     b=sorted(d["bars"],key=lambda x:x["time"])
                     if len(b)<300:raise ValueError("insufficient history")
                     rows=evaluate(b)
-                    result={"ok":True,"last_bar":b[-1]["time"],"strategies":rows,"consensus":consensus(rows),"updated":time.time()}
+                    result={"ok":True,"last_bar":b[-1]["time"],"strategies":rows,"consensus":consensus(rows),"group":x["group"],"close":b[-1]["close"],"spark":[z["close"] for z in b[-48:]],"change":100*(b[-1]["close"]/b[-97]["close"]-1),"atr_ratio":next(r["metrics"]["ratio"] for r in rows if r["id"]=="Q06"),"updated":time.time()}
                     if s in ("EURUSD","GBPJPY","GER40.cash","XAUEUR"):series[s]=returns(b)
                 except Exception as e:result={"ok":False,"error":str(e),"updated":time.time()}
                 with lock:

@@ -1,5 +1,7 @@
-﻿import threading
+import threading
 import MetaTrader5 as mt5
+import server_clock
+from units import unit_for
 lock=threading.RLock()
 def quote(symbol):
     with lock:
@@ -9,7 +11,8 @@ def quote(symbol):
             i=mt5.symbol_info(symbol)
             t=mt5.symbol_info_tick(symbol)
             if not a or not i or not t or t.bid<=0 or t.ask<=0: raise RuntimeError("Quote unavailable")
-            pip=.01 if symbol.startswith("XAU") or symbol[3:6]=="JPY" else .0001
+            server_clock.observe(mt5)
+            pip=unit_for(i)[0]
             value=mt5.order_calc_profit(mt5.ORDER_TYPE_BUY,symbol,1.0,t.ask,t.ask+pip)
-            return dict(ok=True,bid=t.bid,ask=t.ask,digits=i.digits,pip=pip,spread=(t.ask-t.bid)/pip,pip_value=value,currency=a.currency,time=t.time,demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO)
+            return dict(ok=True,bid=t.bid,ask=t.ask,digits=i.digits,pip=pip,spread=(t.ask-t.bid)/pip,pip_value=value,currency=a.currency,time=server_clock.utc(t.time),clock=server_clock.status(),demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO)
         finally: mt5.shutdown()

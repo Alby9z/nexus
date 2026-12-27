@@ -3,6 +3,7 @@ from datetime import datetime,timezone
 from zoneinfo import ZoneInfo
 from mt5_reader import candles
 from structure_engine import detect
+import server_clock
 def ema(x,n):
     v=x[0]
     for a in x[1:]: v+=(a-v)*2/(n+1)
@@ -64,4 +65,4 @@ def snapshot(symbol="EURUSD",frame="H1"):
     # Recalculate only past prefixes for display. Identical directional rules; skip costly structural decorations.
     recent=range(max(199,len(b)-60),len(b))
     visual=[dict(time=b[i]["time"],open=b[i]["open"],high=b[i]["high"],low=b[i]["low"],close=b[i]["close"],metrics={r["id"]:r["metrics"] for r in evaluate(b[:i+1],detailed=False)}) for i in recent]
-    return dict(ok=True,mode="research_only",symbol=symbol,frame=frame,last_utc=datetime.fromtimestamp(b[-1]["time"],timezone.utc).isoformat(),last_bar=b[-1]["time"],time_basis="MT5 raw timestamp, server offset not verified",closed_bars=len(b),strategies=rows,visual=visual)
+    return dict(ok=True,mode="research_only",symbol=symbol,frame=frame,last_utc=datetime.fromtimestamp(server_clock.utc(b[-1]["time"]),timezone.utc).isoformat(),last_bar=b[-1]["time"],time_basis=server_clock.status(),closed_bars=len(b),strategies=rows,visual=visual)

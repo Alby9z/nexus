@@ -3,6 +3,8 @@ import math, time, re, hashlib
 from decimal import Decimal, ROUND_FLOOR
 import MetaTrader5 as mt5
 from quote_reader import lock
+import server_clock
+from units import unit_for
 
 TERMINAL=r"C:\Program Files\MetaTrader 5\terminal64.exe"
 def connect():
@@ -10,6 +12,7 @@ def connect():
     terminal=mt5.terminal_info()
     a=mt5.account_info()
     if not terminal or not terminal.connected or not a: raise RuntimeError("Terminal déconnecté")
+    server_clock.observe(mt5)
     return a
 
 def symbol_info(symbol):
@@ -19,11 +22,6 @@ def symbol_info(symbol):
     if not i.visible and not mt5.symbol_select(symbol,True): raise ValueError("Symbole inaccessible")
     return i
 
-def unit_for(i):
-    # Conventional FX pip; for non-FX use the broker's minimum price increment.
-    fx=not i.name.upper().startswith(("XAU","XAG","BTC","ETH","LTC","XRP")) and i.currency_base in {"EUR","USD","GBP","JPY","AUD","CAD","CHF","NZD","CZK","HUF","NOK","PLN","CNH","HKD","ILS","MXN","SEK","SGD","ZAR"} and i.currency_profit in {"EUR","USD","GBP","JPY","AUD","CAD","CHF","NZD","CZK","HUF","NOK","PLN","CNH","HKD","ILS","MXN","SEK","SGD","ZAR"}
-    return (i.point*(10 if i.digits in (3,5) else 1),"pip") if fx else (i.trade_tick_size or i.point,"tick")
-
 def one_quote(symbol,a):
     i=symbol_info(symbol)
     t=mt5.symbol_info_tick(symbol)
@@ -32,8 +30,8 @@ def one_quote(symbol,a):
     buy=mt5.order_calc_profit(mt5.ORDER_TYPE_BUY,symbol,1.0,t.ask,t.ask+unit)
     sell=mt5.order_calc_profit(mt5.ORDER_TYPE_SELL,symbol,1.0,t.bid,t.bid-unit)
     return dict(ok=True,symbol=symbol,bid=t.bid,ask=t.ask,digits=i.digits,pip=unit,unit_label=label,
-        spread=(t.ask-t.bid)/unit,pip_value=buy,pip_value_sell=sell,currency=a.currency,time=t.time,
-        age_seconds=round(time.time()-t.time),demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO,
+        spread=(t.ask-t.bid)/unit,pip_value=buy,pip_value_sell=sell,currency=a.currency,time=server_clock.utc(t.time),time_raw=t.time,clock=server_clock.status(),
+        age_seconds=round(time.time()-server_clock.utc(t.time)),demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO,
         volume_min=i.volume_min,volume_step=i.volume_step,volume_max=i.volume_max)
 
 def markets(symbols):
@@ -58,7 +56,7 @@ def account():
             for pos in positions:
                 loss=None
                 t=mt5.symbol_info_tick(pos.symbol)
-                if pos.sl>0 and t and t.bid>0 and t.ask>0 and abs(time.time()-t.time)<=120:
+                if pos.sl>0 and t and t.bid>0 and t.ask>0 and -5<=time.time()-server_clock.utc(t.time)<=120:
                     buy=pos.type==mt5.POSITION_TYPE_BUY
                     price=t.bid if buy else t.ask
                     diff=mt5.order_calc_profit(mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL,pos.symbol,pos.volume,price,pos.sl)
@@ -75,7 +73,7 @@ def account():
 def transactions():
     """Read-only positions and executed buy/sell deals, rolling 30 days, newest 20."""
     from datetime import datetime, timedelta, timezone
-    end=datetime.now(timezone.utc); start=end-timedelta(days=30)
+    end=datetime.now(timezone.utc)+timedelta(days=1); start=end-timedelta(days=31) # marge : horloge courtier en avance
     def val(x):
         return float(x) if x is not None and math.isfinite(float(x)) else None
     with lock:
@@ -83,7 +81,7 @@ def transactions():
             a=connect()
             positions=mt5.positions_get()
             if positions is None: raise RuntimeError("Positions MT5 indisponibles")
-            rows=[dict(symbol=x.symbol,side="LONG" if x.type==mt5.POSITION_TYPE_BUY else "SHORT",volume=val(x.volume),entry=val(x.price_open),sl=val(x.sl),tp=val(x.tp),profit=val(x.profit),time=int(x.time)) for x in positions]
+            rows=[dict(symbol=x.symbol,side="LONG" if x.type==mt5.POSITION_TYPE_BUY else "SHORT",volume=val(x.volume),entry=val(x.price_open),sl=val(x.sl),tp=val(x.tp),profit=val(x.profit),time=int(server_clock.utc(x.time))) for x in positions]
             deals=mt5.history_deals_get(start,end)
             history=None; count=None
             if deals is not None:
@@ -93,7 +91,7 @@ def transactions():
                 history=[]
                 for x in sorted(trade_deals,key=lambda x:(x.time_msc,x.ticket),reverse=True)[:20]:
                     parts=[val(x.profit),val(x.commission),val(x.swap),val(x.fee)]
-                    history.append(dict(symbol=x.symbol,side="ACHAT" if x.type==mt5.DEAL_TYPE_BUY else "VENTE",entry=types.get(x.entry,"AUTRE"),volume=val(x.volume),price=val(x.price),time=int(x.time),net=sum(parts) if all(v is not None for v in parts) else None))
+                    history.append(dict(symbol=x.symbol,side="ACHAT" if x.type==mt5.DEAL_TYPE_BUY else "VENTE",entry=types.get(x.entry,"AUTRE"),volume=val(x.volume),price=val(x.price),time=int(server_clock.utc(x.time)),net=sum(parts) if all(v is not None for v in parts) else None))
             return dict(ok=True,currency=a.currency,demo=a.trade_mode==mt5.ACCOUNT_TRADE_MODE_DEMO,positions=rows,history=history,history_count=count,days=30,limit=20,updated=time.time(),execution="locked")
         finally: mt5.shutdown()
 
@@ -182,7 +180,7 @@ def eur_conversion(currency):
             if not i.visible and not mt5.symbol_select(i.name,True): continue
             t=mt5.symbol_info_tick(i.name)
             if t and t.time>0 and math.isfinite(t.bid) and math.isfinite(t.ask) and 0<t.bid<=t.ask:
-                return (1/t.ask if inverse else t.bid),i.name,t.time
+                return (1/t.ask if inverse else t.bid),i.name,server_clock.utc(t.time)
     raise RuntimeError("Aucun taux de conversion "+currency+"/EUR disponible chez MT5")
 
 def calculate_eur(q):

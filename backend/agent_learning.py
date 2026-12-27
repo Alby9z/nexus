@@ -1,5 +1,5 @@
 """Structured peer messages, real observations and separate historical research."""
-import sqlite3,json,time,math
+import sqlite3,json,time,math,hashlib
 from pathlib import Path
 from contextlib import closing
 DB=Path(__file__).with_name("agent_learning.sqlite")
@@ -8,6 +8,7 @@ def _init(c):
     c.execute("CREATE TABLE IF NOT EXISTS messages(cycle TEXT, at REAL, source TEXT, destination TEXT, payload TEXT)")
     c.execute("CREATE INDEX IF NOT EXISTS messages_cycle ON messages(cycle)")
     c.execute("CREATE TABLE IF NOT EXISTS learning_runs(symbol TEXT, bar INTEGER, fingerprint TEXT, at REAL, payload TEXT, PRIMARY KEY(symbol,bar,fingerprint))")
+    c.execute("CREATE TABLE IF NOT EXISTS last_state(symbol TEXT PRIMARY KEY, digest TEXT)")
 
 def _json(v):
     return json.dumps(v,ensure_ascii=False,allow_nan=False)
@@ -18,11 +19,11 @@ def _summary(c,cid=None):
     rows=c.execute("SELECT source,destination,COUNT(*),MAX(rowid),MAX(at) FROM messages WHERE cycle=? GROUP BY source,destination ORDER BY MAX(rowid)",(cid,)).fetchall() if cid else []
     recent=c.execute("SELECT rowid,at,source,destination,payload FROM messages ORDER BY rowid DESC LIMIT 20").fetchall()
     # Preserve the last committed per-instrument exchange, even when the global journal is truncated.
-    latest=cid or c.execute("SELECT cycle FROM messages ORDER BY rowid DESC LIMIT 1").fetchone()
+    latest=c.execute("SELECT cycle FROM messages ORDER BY rowid DESC LIMIT 1").fetchone()
     selected_cycle=latest if isinstance(latest,str) else latest[0] if latest else None
     by_symbol={}
     if selected_cycle:
-        for i,t,a,b,p in c.execute("SELECT rowid,at,source,destination,payload FROM messages WHERE cycle=? ORDER BY rowid DESC",(selected_cycle,)):
+        for i,t,a,b,p in c.execute("SELECT rowid,at,source,destination,payload FROM messages ORDER BY rowid DESC LIMIT 560").fetchall():
             d=json.loads(p)
             symbol=d.get("symbol")
             if symbol:
@@ -95,6 +96,10 @@ def exchange(cid,rows,risk,emit,db=None):
                 ("TECHNIQUE","QUANT",{"summary":"Indicateurs historiques transmis","features":f},{"summary":f"{memory_count} signaux évalués; {losses} non gagnants",**feedback["quant"]}),
                 ("QUANT","AUDIT",{"summary":"Comparaison hors échantillon : "+str(research.get("status","indisponible")),"research":research.get("status"),"candidate":cand},{"summary":"Candidat de recherche uniquement; aucun changement opérationnel",**feedback["audit"]}),
                 ("VOLATILITE","CORE",{"summary":"Volatilité M15 transmise","volatility":f.get("bar_volatility")},{"summary":"Volatilité reçue; recherche uniquement",**feedback["core"]})]
+            # Marche ferme ou meme bougie : un etat strictement identique n'est pas un nouvel echange.
+            digest=hashlib.sha256(_json([symbol,bar,packets]).encode()).hexdigest()
+            if c.execute("SELECT digest FROM last_state WHERE symbol=?",(symbol,)).fetchone()==(digest,): continue
+            c.execute("INSERT OR REPLACE INTO last_state VALUES(?,?)",(symbol,digest))
             for a,b,p,q in packets:
                 for src,dst,body in ((a,b,p),(b,a,q)):
                     c.execute("INSERT INTO messages VALUES(?,?,?,?,?)",(cid,time.time(),src,dst,_json({"symbol":symbol,**body})))

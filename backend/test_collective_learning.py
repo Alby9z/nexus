@@ -32,12 +32,15 @@ class TestCollective(unittest.TestCase):
             self.assertEqual(len(a["routes"]),14);self.assertEqual(a["total_messages"],14)
             b,_=go("two",900,100)
             self.assertEqual(b["observed"],1);self.assertEqual(b["historical_runs"],1)
+            self.assertEqual(b["routes"],[]);self.assertEqual(b["total_messages"],14) # meme etat : aucun echange fictif
+            self.assertEqual(len(b["recent_by_symbol"]["EURUSD"]),14)
             c,r=go("three",1800,99)
             self.assertEqual(c["evaluated"],1);self.assertEqual(r["EURUSD"]["collective_memory"]["observations"]["Q01"]["losses"],1)
             e,_=go("four",3600,101)
             self.assertEqual(e["evaluated"],1) # no fabricated outcome across gap
-            self.assertEqual(summary(db)["total_messages"],56)
+            self.assertEqual(summary(db)["total_messages"],42)
+            go("five",3600,101);self.assertEqual(summary(db)["total_messages"],42)
             with self.assertRaises(ValueError):go("four",3600,101)
-            self.assertEqual(summary(db)["total_messages"],56)
+            self.assertEqual(summary(db)["total_messages"],42)
 
 if __name__=="__main__":unittest.main()
