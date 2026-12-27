@@ -9,7 +9,7 @@ FRAMES = {k: getattr(mt5, "TIMEFRAME_"+k) for k in ("M1","M5","M15","M30","H1","
 from quote_reader import lock
 
 def _candles(symbol="EURUSD", timeframe="H1", count=500, start_pos=0):
-    if timeframe not in FRAMES or not 1 <= count <= 10000 or start_pos not in (0,1):
+    if timeframe not in FRAMES or not 1 <= count <= 60000 or start_pos not in (0,1):
         raise ValueError("Invalid timeframe or count")
     try:
         if not mt5.initialize(path=r"C:\Program Files\MetaTrader 5\terminal64.exe", timeout=10000):

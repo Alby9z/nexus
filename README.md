@@ -60,7 +60,7 @@ Interface unique : instrument, perte maximale EUR, entrée, stop loss. La direct
 - Navigateur : `python test_cockpit_ui.py` (Playwright, serveur lancé).
 
 ## V4 (27/12/2026, branche v4)
-- L'interface de la V2, sur le moteur corrigé de la V3, avec un module Monte-Carlo et un tableau de corrélations H1 (panier libre de 2 à 10 instruments).
+- L'interface de la V2, sur le moteur corrigé de la V3, avec un module Monte-Carlo et un tableau de corrélations M15 (panier libre de 2 à 10 instruments).
 - Double-cliquer sur `Ouvrir-Nexus-V4.cmd` : http://127.0.0.1:8772/. Le cockpit V3 reste accessible sur `/cockpit`.
 - Connexions : seules les sources réellement utilisées sont listées. BLS est interrogé toutes les 4 h (quota de 25 requêtes par jour sans clé).
 - Test navigateur : `python test_v4_ui.py`.

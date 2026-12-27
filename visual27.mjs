@@ -107,7 +107,7 @@ function field(label,control){const wrap=make('label','qn-field',label);wrap.app
 function optionSelect(items,val){const s=make('select');for(const [v,t] of items)s.add(new Option(t,v));s.value=val;return s}
 function marketControls(){
  const syms=window.quantumMarkets?.symbols||['EURUSD','GBPUSD','XAUUSD','BTCUSD','USDJPY'];
- const s=optionSelect(syms.map(s=>[s,instrument(s)]),window.quantumMarkets?.active||'EURUSD'),f=optionSelect(['M1','M5','M15','M30','H1','H4','D1'].map(x=>[x,x]),'H1');
+ const s=optionSelect(syms.map(s=>[s,instrument(s)]),window.quantumMarkets?.active||'EURUSD'),f=optionSelect(['M1','M5','M15','M30','H1','H4','D1'].map(x=>[x,x]),'M15');
  return {s,f}
 }
 async function request(path,params,signal){const r=await fetch(path+'?'+new URLSearchParams(params),{cache:'no-store',signal});const d=await r.json();if(!d.ok)throw Error(d.error||'Données indisponibles');return d}

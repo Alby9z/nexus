@@ -7,15 +7,15 @@ import data_sources as D
 try:
     import numpy as np,pandas as pd,learner_core as L
 except ImportError: L=None
-def market(path,signal,n=4200,seed=1,k=6):
-    rng=np.random.default_rng(seed); t=1700000000//3600*3600+np.arange(n)*3600
+def market(path,signal,n=16000,seed=1,k=6):
+    rng=np.random.default_rng(seed); t=1720000000//900*900+np.arange(n)*900
     with closing(sqlite3.connect(path)) as c,c:
         c.execute("CREATE TABLE candles(symbol TEXT,timeframe TEXT,time INTEGER,open REAL,high REAL,low REAL,close REAL,tick_volume INTEGER,PRIMARY KEY(symbol,timeframe,time))"); out={}
         for s in ("EURUSD","GBPUSD","USDJPY","XAUUSD","BTCUSD","GER40.cash")[:k]:
             e=rng.standard_normal(n)*.001; r=np.zeros(n); m=0.
             for i in range(n): r[i]=e[i]+signal*m; m=.98*m+.02*r[i]/.001*.001
             p=100*np.exp(np.cumsum(r)); o=np.r_[p[0],p[:-1]]; h=np.maximum(o,p)*1.0003; l=np.minimum(o,p)*.9997
-            c.executemany("INSERT INTO candles VALUES(?,'H1',?,?,?,?,?,?)",[(s,int(a),float(b),float(x),float(y),float(z),100) for a,b,x,y,z in zip(t,o,h,l,p)]); out[s]=int(t[-1])
+            c.executemany("INSERT INTO candles VALUES(?,'M15',?,?,?,?,?,?)",[(s,int(a),float(b),float(x),float(y),float(z),100) for a,b,x,y,z in zip(t,o,h,l,p)]); out[s]=int(t[-1])
     return out
 @unittest.skipIf(L is None,"numpy/xgboost absents : lancer avec .research-venv")
 class Core(unittest.TestCase):
@@ -29,10 +29,10 @@ class Core(unittest.TestCase):
         p=L.predict(q); self.assertEqual(len(p["predictions"]),6); self.assertTrue(all(0<x["p"]<1 for x in p["predictions"])); self.assertEqual(p["id"],m["id"])
     def test_features_causal(self):
         with tempfile.TemporaryDirectory() as d:
-            s=market(Path(d)/"m.db",0,n=900,k=1); a=L.dataset(Path(d)/"m.db",s,None); cut={"EURUSD":s["EURUSD"]-200*3600}; b=L.dataset(Path(d)/"m.db",cut,None); c=[x for x in a if x.startswith("p_")]; pd.testing.assert_frame_equal(a[c].iloc[:len(b)],b[c])
+            s=market(Path(d)/"m.db",0,n=2000,k=1); a=L.dataset(Path(d)/"m.db",s,None,thin=1); cut={"EURUSD":s["EURUSD"]-200*900}; b=L.dataset(Path(d)/"m.db",cut,None,thin=1); c=[x for x in a if x.startswith("p_")]; pd.testing.assert_frame_equal(a[c].iloc[:len(b)],b[c])
     def test_purge(self):
         with tempfile.TemporaryDirectory() as d:
-            x=L.dataset(Path(d)/"m.db",market(Path(d)/"m.db",0,n=900,k=2),None); t=int(x.time.median()); m=L.train_mask(x,t); self.assertTrue((x[m].end<t).all()); self.assertLessEqual(x[m].time.max(),t-24*3600)
+            x=L.dataset(Path(d)/"m.db",market(Path(d)/"m.db",0,n=2000,k=2),None); t=int(x.time.median()); m=L.train_mask(x,t); self.assertTrue((x[m].end<t).all()); self.assertLessEqual(x[m].time.max(),t-16*900)
     def test_macro_never_early(self):
         old=D.DB
         with tempfile.TemporaryDirectory() as d:

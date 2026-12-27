@@ -5,9 +5,9 @@ from pathlib import Path
 import data_sources
 from lab_bridge import interpreter
 from mt5_reader import DB as MARKET,candles
-ROOT=Path(__file__).resolve().parents[1]; OUT=ROOT/"data"/"noyau"; DB=ROOT/"data"/"learner.sqlite3"
+ROOT=Path(__file__).resolve().parents[1]; OUT=ROOT/"data"/"noyau-m15"; DB=ROOT/"data"/"learner-m15.sqlite3"
 SYMBOLS=("EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD","EURGBP","EURJPY","GBPJPY","AUDJPY","EURAUD","EURCHF","XAUUSD","XAGUSD","XAUEUR","US500.cash","US100.cash","GER40.cash","USOIL.cash","BTCUSD")
-H=24; _lock=threading.Lock(); _state=dict(status="starting",error=None,stage="Démarrage"); _full=set()
+H=16; DEPTH=50000; _lock=threading.Lock(); _state=dict(status="starting",error=None,stage="Démarrage"); _full={}
 def set_state(**k):
     with _lock: _state.update(k)
 def db():
@@ -24,17 +24,21 @@ def worker(op,timeout,**q):
 def collect():
     last={}
     for s in SYMBOLS:
-        try: d=candles(s,"H1",200 if s in _full else 10000,start_pos=1)
+        # MT5 telecharge l'historique long en arriere-plan : la premiere demande peut etre courte, on insiste trois fois.
+        deep=_full.get(s,0)<3
+        try: d=candles(s,"M15",DEPTH if deep else 400,start_pos=1)
         except Exception: continue
-        if d.get("ok") and d["bars"]: _full.add(s); last[s]=max(b["time"] for b in d["bars"])
+        if d.get("ok") and d["bars"]:
+            if deep: _full[s]=3 if len(d["bars"])>=DEPTH*.9 else _full.get(s,0)+1
+            last[s]=max(b["time"] for b in d["bars"])
     if len(last)<4: raise RuntimeError("MT5 : moins de 4 instruments disponibles")
     return last
 def verify():
-    """Resultat = cloture de la 24e bougie H1 suivante, reellement observee."""
+    """Resultat = cloture de la 16e bougie M15 suivante, reellement observee."""
     n=0
     with closing(db()) as c,closing(sqlite3.connect(MARKET,timeout=20)) as m,c:
         for s,b,p in c.execute("SELECT symbol,bar,close FROM predictions WHERE outcome IS NULL").fetchall():
-            r=m.execute("SELECT close FROM candles WHERE symbol=? AND timeframe='H1' AND time>? AND time<=? ORDER BY time LIMIT ?",(s,b,_state.get("last",{}).get(s,0),H)).fetchall()
+            r=m.execute("SELECT close FROM candles WHERE symbol=? AND timeframe='M15' AND time>? AND time<=? ORDER BY time LIMIT ?",(s,b,_state.get("last",{}).get(s,0),H)).fetchall()
             if len(r)==H: c.execute("UPDATE predictions SET outcome=?,checked=? WHERE symbol=? AND bar=?",(r[-1][0]/p-1,time.time(),s,b)); n+=1
     return n
 def record(d,last):
@@ -62,7 +66,7 @@ def due(m,last,with_macro):
     if with_macro and not any(i.startswith("m_") for i in m["experts"]["lineaire_complet"]["columns"]): return True
     new=max(last.values())-m["last"]; return new>=22*3600 and time.time()-m["trained"]>=20*3600
 def step():
-    set_state(status="running",stage="Lecture des bougies H1"); last=collect(); set_state(last=last); n=verify()
+    set_state(status="running",stage="Lecture des bougies M15"); last=collect(); set_state(last=last); n=verify()
     if n: emit("C","B",f"Noyau apprenant : {n} prédictions vérifiées")
     m=meta(); s=data_sources.snapshot(); macro=sum(bool(x["series"]) for x in s["sources"])>=3
     if due(m,last,macro):
@@ -84,7 +88,7 @@ def loop():
     except Exception as e: print("sources:",e)
     data_sources.start(); time.sleep(20)
     while True:
-        try: step(); wait=600
+        try: step(); wait=120
         except Exception as e: set_state(status="error",error=str(e)[:300],stage="Nouvel essai dans 10 min"); wait=600
         time.sleep(wait)
 def start(): threading.Thread(target=loop,daemon=True,name="nexus-learner").start()
@@ -102,4 +106,4 @@ def snapshot():
         s["journal"]=dict(total=c.execute("SELECT COUNT(*) FROM predictions").fetchone()[0],**live(c)); s["trainings"]=c.execute("SELECT COUNT(*) FROM trainings WHERE error IS NULL").fetchone()[0]
         s["recent"]=[dict(zip(("symbol","bar","p","outcome"),r)) for r in c.execute("SELECT symbol,bar,p,outcome FROM predictions WHERE outcome IS NOT NULL ORDER BY checked DESC,bar DESC LIMIT 12")]
     if m: s["model"]={k:m[k] for k in ("id","trained","examples","bars","symbols","weights","proven","importance","validation","last")}
-    return dict(ok=True,horizon="24 bougies H1",execution="locked",**s)
+    return dict(ok=True,horizon="16 bougies M15",execution="locked",**s)

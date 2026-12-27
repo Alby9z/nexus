@@ -1,6 +1,6 @@
 """Noyau apprenant : quatre modeles reentraines, plus un temoin sans modele, departages par leurs erreurs passees.
 
-- Cible : le rendement des 24 prochaines bougies H1 est-il positif ?
+- Cible : le rendement des 16 prochaines bougies M15 (4 h de marche) est-il positif ?
 - Marche en avant : chaque bloc est predit par des modeles qui n'ont vu que le passe (purge de l'horizon).
 - Melange a poids exponentiels avec partage fixe (Herbster-Warmuth) : chaque jour evalue, un modele qui se trompe perd du poids,
   au profit du temoin si aucun modele n'est utile. Un jour n'influence les poids qu'une fois son resultat connu.
@@ -12,20 +12,20 @@ from contextlib import closing
 from pathlib import Path
 import numpy as np, pandas as pd, xgboost as xgb
 from sklearn.linear_model import LogisticRegression
-H=24; HOUR=3600; FOLDS=8; FIRST=.35; SHARE=.02; PRIOR=500
+FRAME="M15"; BAR=900; H=16; EVERY=4; FOLDS=8; FIRST=.35; SHARE=.02; PRIOR=500
 EXPERTS=("temoin","lineaire_prix","lineaire_complet","arbres_prix","arbres_complet")
 FIAT=("EUR","USD","GBP","JPY","AUD","CAD","CHF","NZD")
 def legs(s):
     if s[:3] in FIAT+("XAU","XAG","BTC") and s[3:6] in FIAT: return s[:3],s[3:6]
     return {"US500.cash":"US500","US100.cash":"US100","USOIL.cash":"USOIL","GER40.cash":"EU_EQ"}.get(s,s),{"GER40.cash":"EUR"}.get(s,"USD")
 def price_features(d):
-    c,h,l=d.close,d.high,d.low; r=np.log(c).diff(); vol=r.ewm(span=120,adjust=False,min_periods=100).std(); v=vol.replace(0,np.nan); f={}
-    for k in (1,4,12,24,72,168): f[f"rendement_{k}h"]=np.log(c/c.shift(k))/(v*math.sqrt(k))
-    for a,b in ((12,48),(50,200)): f[f"tendance_{a}_{b}"]=(np.log(c.ewm(span=a,adjust=False).mean()/c.ewm(span=b,adjust=False).mean()))/(v*math.sqrt(b))
+    c,h,l=d.close,d.high,d.low; r=np.log(c).diff(); vol=r.ewm(span=192,adjust=False,min_periods=150).std(); v=vol.replace(0,np.nan); f={}
+    for k,n in ((1,"15min"),(4,"1h"),(16,"4h"),(48,"12h"),(96,"1j"),(480,"5j")): f["rendement_"+n]=np.log(c/c.shift(k))/(v*math.sqrt(k))
+    for a,b in ((20,80),(80,320)): f[f"tendance_{a}_{b}"]=(np.log(c.ewm(span=a,adjust=False).mean()/c.ewm(span=b,adjust=False).mean()))/(v*math.sqrt(b))
     up=r.clip(lower=0).ewm(alpha=1/14,adjust=False).mean(); dn=(-r).clip(lower=0).ewm(alpha=1/14,adjust=False).mean(); f["rsi"]=(up/(up+dn).replace(0,np.nan)-.5)*4
-    hi,lo=h.rolling(120).max(),l.rolling(120).min(); f["position_canal"]=(c-lo)/(hi-lo).replace(0,np.nan)*2-1
-    f["volatilite_relative"]=np.log(r.ewm(span=24,adjust=False).std()/v); f["asymetrie"]=r.rolling(120).skew().clip(-3,3)
-    tv=np.log1p(d.tick_volume.astype(float)); f["volume_relatif"]=tv-tv.rolling(120).mean()
+    hi,lo=h.rolling(192).max(),l.rolling(192).min(); f["position_canal"]=(c-lo)/(hi-lo).replace(0,np.nan)*2-1
+    f["volatilite_relative"]=np.log(r.ewm(span=24,adjust=False).std()/v); f["asymetrie"]=r.rolling(192).skew().clip(-3,3)
+    tv=np.log1p(d.tick_volume.astype(float)); f["volume_relatif"]=tv-tv.rolling(192).mean()
     x=pd.DataFrame(f,index=d.index); hr=(d.time%86400)/86400*2*math.pi; x["heure_sin"],x["heure_cos"]=np.sin(hr),np.cos(hr)
     return x.clip(-8,8),vol
 def macro_frame(path):
@@ -42,12 +42,12 @@ def macro_frame(path):
     for k in t.columns:
         if k.startswith("COT_"): m=t[k].rolling(365,min_periods=180); o[k]=((t[k]-m.mean())/m.std().replace(0,np.nan)).clip(-4,4)
     return pd.DataFrame(o,index=t.index)
-def dataset(db,symbols,macro):
+def dataset(db,symbols,macro,tail=1000000,thin=2):
     out=[]
     with closing(sqlite3.connect(db)) as c:
         for i,(s,last) in enumerate(sorted(symbols.items())):
-            d=pd.read_sql("SELECT time,open,high,low,close,tick_volume FROM candles WHERE symbol=? AND timeframe='H1' AND time<=? ORDER BY time",c,params=(s,last))
-            if len(d)<400: continue
+            d=pd.read_sql("SELECT time,open,high,low,close,tick_volume FROM candles WHERE symbol=? AND timeframe='M15' AND time<=? ORDER BY time DESC LIMIT ?",c,params=(s,last,tail)).iloc[::-1].reset_index(drop=True)
+            if len(d)<900: continue
             x,vol=price_features(d); base,quote=legs(s); usd=1. if quote=="USD" else -1. if base=="USD" else 0.; x=x.add_prefix("p_")
             if macro is not None:
                 m=macro.reindex(pd.to_datetime(d.time,unit="s").dt.floor("D")); m.index=d.index
@@ -56,8 +56,10 @@ def dataset(db,symbols,macro):
                 for k in ("vix","vix_5j","courbe_us","taux_us_2ans_1m","inflation_1m","petrole_1m"): x["m_"+k]=m[k]
                 for k in ("dollar_1m","taux_us_2ans_1m","ecart_us_eu","vix_5j"): x["m_usd_"+k]=m[k]*usd
                 x["m_peur_crypto"]=m["peur_crypto"] if base=="BTC" else 0.
-            x["symbol"]=s; x["time"]=d.time; x["close"]=d.close; x["fwd"]=np.log(d.close.shift(-H)/d.close); x["end"]=d.time.shift(-H); out.append(x.iloc[300:])
-    if not out: raise ValueError("Historique H1 insuffisant")
+            x["symbol"]=s; x["time"]=d.time; x["close"]=d.close; x["fwd"]=np.log(d.close.shift(-H)/d.close); x["end"]=d.time.shift(-H); x=x.iloc[600:]; f64=x.select_dtypes("float64").columns.difference(["close","end"]); x[f64]=x[f64].astype("float32")
+            # Une bougie sur deux suffit pour juger ; la derniere est toujours gardee pour predire.
+            keep=((x.time//BAR)%thin==0).to_numpy().copy(); keep[-1]=True; out.append(x[keep])
+    if not out: raise ValueError("Historique M15 insuffisant")
     return pd.concat(out,ignore_index=True)
 def columns(x,kind): return [c for c in x.columns if c.startswith("p_") or kind=="complet" and c.startswith("m_")]
 class Linear:
@@ -78,7 +80,7 @@ def fit_all(x,y):
         c=columns(x,kind); a=x[c].to_numpy(np.float32); out["lineaire_"+kind]=(c,Linear().fit(a,y)); out["arbres_"+kind]=(c,xgb.train(PARAMS,xgb.DMatrix(a,label=y,feature_names=c),120))
     return out
 def rates(x,y):
-    g=pd.Series(y).groupby(x.symbol.to_numpy()).agg(["sum","count"]); k=3/H; return ((g["sum"]*k+PRIOR/2)/(g["count"]*k+PRIOR)).to_dict() # exemples chevauchants : effectif reel = 3/H
+    g=pd.Series(y).groupby(x.symbol.to_numpy()).agg(["sum","count"]); k=EVERY/H; return ((g["sum"]*k+PRIOR/2)/(g["count"]*k+PRIOR)).to_dict() # exemples chevauchants : effectif reel = EVERY/H
 def predict_all(models,base,x):
     b=x.symbol.map(base).fillna(.5).to_numpy(float); o={"temoin":b}
     for k,(c,m) in models.items():
@@ -88,12 +90,12 @@ def predict_all(models,base,x):
 def loss(p,y): return -np.where(y[:,None]==1,np.log(p),np.log(1-p))
 def train_mask(x,start):
     """Purge : seulement les exemples dont le resultat etait connu avant le debut du bloc."""
-    return (x.end<start).to_numpy()&(((x.time//HOUR)%3)==0).to_numpy()
+    return (x.end<start).to_numpy()&(((x.time//BAR)%EVERY)==0).to_numpy()
 def hedge(losses,days,w=None):
     """losses : pertes quotidiennes (jours, experts). Rend les poids AVANT chaque jour puis les poids finaux."""
     n=losses.shape[1]; w=np.full(n,1/n) if w is None else np.asarray(w,float); path=[]; pending=[]
     for i,d in enumerate(days):
-        # Le resultat du jour j n'est connu que plus tard (24 bougies, week-end compris) : attente de 4 jours civils.
+        # Le resultat du jour j n'est connu que plus tard (16 bougies, week-end compris) : attente de 4 jours civils.
         while pending and days[pending[0]]+4*86400<=d:
             q=losses[pending.pop(0)]; w=w*np.exp(-(q-q.min())); w/=w.sum(); w=(1-SHARE)*w+SHARE/n
         path.append(w.copy()); pending.append(i)
@@ -117,7 +119,7 @@ def walk_forward(x,costs):
         experts={k:float(L.iloc[:,i].mean()) for i,k in enumerate(EXPERTS)},weights=dict(zip(EXPERTS,w.tolist())),
         curve=[[int(d),float(v)] for d,v in zip(gain.index,np.cumsum(g))][::max(1,len(g)//240)],weight_path=[[int(d)]+[float(v) for v in p] for d,p in zip(L.index,path)][::max(1,len(path)//120)])
 def train(q):
-    t=time.time(); x=dataset(q["db"],q["symbols"],macro_frame(q["sources"])); wf=walk_forward(x,q.get("costs",{})); lab=x[x.fwd.notna()&(x.fwd!=0)].reset_index(drop=True); y=(lab.fwd>0).to_numpy(int); tr=((lab.time//HOUR)%3==0).to_numpy(); models=fit_all(lab[tr],y[tr]); base=rates(lab[tr],y[tr])
+    t=time.time(); x=dataset(q["db"],q["symbols"],macro_frame(q["sources"])); wf=walk_forward(x,q.get("costs",{})); lab=x[x.fwd.notna()&(x.fwd!=0)].reset_index(drop=True); y=(lab.fwd>0).to_numpy(int); tr=((lab.time//BAR)%EVERY==0).to_numpy(); models=fit_all(lab[tr],y[tr]); base=rates(lab[tr],y[tr])
     out=Path(q["out"]); out.mkdir(parents=True,exist_ok=True); tmp=out/"nouveau"; shutil.rmtree(tmp,ignore_errors=True); tmp.mkdir(); meta=dict(experts={},base=base,weights=wf["weights"],proven=wf["proven"],trained=time.time(),last=int(x.time.max()),examples=int(tr.sum()),bars=len(x),symbols=sorted(x.symbol.unique().tolist()))
     imp={}
     for k,(c,m) in models.items():
@@ -136,7 +138,7 @@ def predict(q):
         if "linear" in e: m=Linear.load(e["linear"])
         else: m=xgb.Booster(); m.load_model(d/(k+".json"))
         models[k]=(e["columns"],m)
-    x=dataset(q["db"],q["symbols"],macro_frame(q["sources"])); x=x.loc[x.groupby("symbol").time.idxmax()]
+    x=dataset(q["db"],q["symbols"],macro_frame(q["sources"]),tail=3500); x=x.loc[x.groupby("symbol").time.idxmax()]
     for k,(c,_) in models.items():
         for z in c:
             if z not in x: x[z]=np.nan
